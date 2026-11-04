@@ -2,12 +2,17 @@
  * com-form 渲染专用（分包）：将 config（含 loopField）展开为可渲染行。
  * 页面侧 schema / rules 请用主包 @/utils/formConfig。
  */
-import type {
-  FormConfigEntry,
-  FormConfigItem,
-  LoopFieldConfig,
-  LoopFieldContext,
-  ProcessFormConfigOptions,
+import {
+  defaultPlaceholder,
+  getByPath,
+  isLoop,
+  loopCtx,
+  resolveLoopFields,
+  type FormConfigEntry,
+  type FormConfigItem,
+  type LoopFieldConfig,
+  type LoopFieldContext,
+  type ProcessFormConfigOptions,
 } from '@/utils/formConfig'
 
 export interface FormRenderRow {
@@ -22,90 +27,41 @@ export interface FormRenderRow {
   title?: string
 }
 
-function getValueByPath(obj: Record<string, any>, path: string) {
-  return path.split('.').reduce<any>((current, key) => {
-    if (current == null)
-      return undefined
-    return current[key]
-  }, obj)
-}
-
-function isLoopFieldConfig(value: unknown): value is LoopFieldConfig {
-  if (!value || typeof value !== 'object')
-    return false
-  const entry = value as LoopFieldConfig & FormConfigItem
-  if (entry.compType && entry.compType !== 'loop')
-    return false
-  return 'arrayPath' in entry && 'fields' in entry
-    && (Array.isArray(entry.fields) || typeof entry.fields === 'function')
-}
-
-function normalizeFormConfigEntry(entry: FormConfigEntry): FormConfigItem | LoopFieldConfig {
-  if (isLoopFieldConfig(entry) && (entry as FormConfigItem).compType === 'loop') {
-    const { compType: _compType, ...loopConfig } = entry as FormConfigItem & LoopFieldConfig
-    return loopConfig as LoopFieldConfig
-  }
-  return entry
-}
-
-function createLoopFieldContext(
-  model: Record<string, any>,
-  arrayPath: string,
-  index: number,
-): LoopFieldContext | null {
-  const list = getValueByPath(model, arrayPath)
-  if (!Array.isArray(list) || !list[index])
-    return null
-  return { item: list[index], index, model }
-}
-
-function resolveLoopFields(config: LoopFieldConfig, ctx: LoopFieldContext): FormConfigItem[] {
-  const rawFields = typeof config.fields === 'function' ? config.fields(ctx) : config.fields
-  if (!rawFields)
-    return []
-  return rawFields.filter(field => !field.hidden)
-}
-
-function defaultPlaceholder(item: FormConfigItem) {
-  const selectTypes = new Set(['select', 'radio', 'checkbox', 'date', 'tree', 'picker-date', 'switch', 'upload', 'chunk-upload'])
-  const prefix = selectTypes.has(item.compType || '')
-    ? (item.compType === 'upload' || item.compType === 'chunk-upload' ? '请上传' : '请选择')
-    : '请输入'
-  return prefix + ((item.label || item.title) || '').replace(/^\d+\./, '').trim()
-}
-
 /** 渲染态处理：prop / key / placeholder / bordered / uuid（不生成 rules） */
 function processFormItemForRender(item: FormConfigItem, options: ProcessFormConfigOptions = {}): FormConfigItem {
   const { basePath = '', disabled = false } = options
-  const newItem = { ...item }
+  const next = { ...item }
 
-  if (!newItem.prop && newItem.label)
-    newItem.prop = newItem.label
-
-  if (basePath && newItem.prop) {
-    const cleanProp = newItem.prop.replace(/^\d+\./, '').replace(/^\d+\.\d+\./, '').replace(/^\d+\.\d+\.\d+\./, '')
-    newItem.prop = `${basePath}${cleanProp}`
+  if (!next.prop && next.label) next.prop = next.label
+  if (basePath && next.prop)
+    next.prop = `${basePath}${next.prop.replace(/^(\d+\.)+/, '')}`
+  if (!next.key && next.prop)
+    next.key = next.prop.split('.').at(-1) as string
+  if (!next.uuid)
+    next.uuid = `${next.prop || next.label || 'field'}_${Date.now()}_${Math.random()}`
+  if (!next.placeholder) {
+    const off = item.disabled !== undefined ? item.disabled : disabled
+    next.placeholder = off ? '' : defaultPlaceholder(next)
   }
+  if (next.bordered === undefined && ['input', 'textarea'].includes(next.compType || ''))
+    next.bordered = true
 
-  if (!newItem.key && newItem.prop)
-    newItem.key = newItem.prop.split('.').at(-1) as string
-
-  if (!newItem.uuid)
-    newItem.uuid = `${newItem.prop || newItem.label || 'field'}_${Date.now()}_${Math.random()}`
-
-  if (!newItem.placeholder) {
-    const resolvedDisabled = item.disabled !== undefined ? item.disabled : disabled
-    newItem.placeholder = resolvedDisabled ? '' : defaultPlaceholder(newItem)
-  }
-
-  if (newItem.bordered === undefined && ['input', 'textarea'].includes(newItem.compType || ''))
-    newItem.bordered = true
-
-  return newItem
+  return next
 }
 
-function processFormConfigForRender(config: FormConfigItem[], options: ProcessFormConfigOptions = {}) {
-  return config.map(item => processFormItemForRender(item, options))
+function pushField(
+  rows: FormRenderRow[],
+  item: FormConfigItem,
+  fieldIndex: number,
+  extra: Partial<FormRenderRow> = {},
+) {
+  rows.push({
+    key: item.uuid || item.prop || `field_${fieldIndex}`,
+    kind: 'field',
+    item,
+    fieldIndex,
+    ...extra,
+  })
 }
 
 /** 将 config（含 loopField）展开为 com-form 可渲染的行列表 */
@@ -117,24 +73,14 @@ export function buildFormRenderRows(
   const rows: FormRenderRow[] = []
   let fieldIndex = 0
 
-  for (const rawEntry of config) {
-    const entry = normalizeFormConfigEntry(rawEntry)
-
-    if (isLoopFieldConfig(entry)) {
-      const list = getValueByPath(model, entry.arrayPath)
-      if (!Array.isArray(list) || list.length === 0)
-        continue
+  for (const entry of config) {
+    if (isLoop(entry)) {
+      const list = getByPath(model, entry.arrayPath)
+      if (!Array.isArray(list) || !list.length) continue
 
       for (let loopIndex = 0; loopIndex < list.length; loopIndex++) {
-        const ctx = createLoopFieldContext(model, entry.arrayPath, loopIndex)
-        if (!ctx)
-          continue
-        if (entry.itemVisible && !entry.itemVisible(ctx))
-          continue
-
-        const title = entry.itemTitle?.(ctx)
-          ?? entry.itemPrefix?.(ctx)?.replace(/：$/, '')
-          ?? `第${loopIndex + 1}项`
+        const ctx = loopCtx(model, entry.arrayPath, loopIndex)
+        if (!ctx || (entry.itemVisible && !entry.itemVisible(ctx))) continue
 
         rows.push({
           key: `${entry.arrayPath}_${loopIndex}_header`,
@@ -144,44 +90,29 @@ export function buildFormRenderRows(
           loopConfig: entry,
           loopIndex,
           loopContext: ctx,
-          title,
+          title: entry.itemPrefix?.(ctx)?.replace(/：$/, '') ?? `第${loopIndex + 1}项`,
         })
 
         const basePath = `${entry.arrayPath}.${loopIndex}.`
-        const fields = processFormConfigForRender(resolveLoopFields(entry, ctx), {
-          ...entry.options,
-          ...options,
-          basePath,
-        })
-
-        for (const item of fields) {
-          if (item.hidden)
-            continue
-          rows.push({
-            key: item.uuid || `${basePath}${item.prop}`,
-            kind: 'field',
-            item,
-            fieldIndex,
-            arrayItem: ctx.item,
-            loopConfig: entry,
-            loopIndex,
-            loopContext: ctx,
-          })
+        const loopExtra = {
+          arrayItem: ctx.item,
+          loopConfig: entry,
+          loopIndex,
+          loopContext: ctx,
+        }
+        for (const field of resolveLoopFields(entry, ctx)) {
+          const item = processFormItemForRender(field, { ...entry.options, ...options, basePath })
+          if (item.hidden) continue
+          pushField(rows, item, fieldIndex, loopExtra)
           fieldIndex++
         }
       }
       continue
     }
 
-    const [item] = processFormConfigForRender([entry as FormConfigItem], options)
-    if (!item || item.hidden)
-      continue
-    rows.push({
-      key: item.uuid || item.prop || `field_${fieldIndex}`,
-      kind: 'field',
-      item,
-      fieldIndex,
-    })
+    const item = processFormItemForRender(entry as FormConfigItem, options)
+    if (item.hidden) continue
+    pushField(rows, item, fieldIndex)
     fieldIndex++
   }
 

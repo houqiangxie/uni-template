@@ -132,7 +132,7 @@ const securityConfig = computed(() => [
 const membersFormConfig = computed(() => [
   loopField({
     arrayPath: 'members',
-    itemTitle: ({ index }: { index: number }) => `成员 ${index + 1}`,
+    itemPrefix: ({ index }: { index: number }) => `第${index + 1}位成员`,
     fields: [
       { prop: 'name', label: '姓名', compType: 'input', required: true },
       { prop: 'phone', label: '手机号', compType: 'input', required: true, validationType: 'phone' },
@@ -143,6 +143,7 @@ const membersFormConfig = computed(() => [
 const schema = computed(() => configToSchema(
   () => basicConfig.value,
   () => securityConfig.value,
+  () => membersFormConfig.value,
   {
     extraRules: (model) => ({
       ...(model.serviceMode === 'offline'
@@ -156,14 +157,6 @@ const schema = computed(() => configToSchema(
         return true
       },
     ],
-    loops: loopField({
-      arrayPath: 'members',
-      itemPrefix: ({ index }: { index: number }) => `第${index + 1}位成员`,
-      fields: [
-        { prop: 'name', label: '姓名', compType: 'input', required: true },
-        { prop: 'phone', label: '手机号', compType: 'input', required: true, validationType: 'phone' },
-      ],
-    }),
   },
 ))
 
