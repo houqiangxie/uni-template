@@ -67,6 +67,9 @@ export default defineConfig({
   shortcuts: [
     { 'flex-center': 'flex justify-center items-center' },
     { 'flex-col-center': 'flex justify-center items-center flex-col' },
+    // custom-class 等属性位置不会被 transformerApplet 改写，! 前缀会失效，统一用 imp-* 代替 !*
+    // 注意：不支持任意值写法（如 imp-bg-[#xxx]，[]/# 同样会被改写导致失配）
+    [/^imp-(.+)$/, ([, c]) => `!${c}`],
   ],
   rules: [
     [

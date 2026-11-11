@@ -9,7 +9,16 @@
 <template>
   <view v-if="!localeStore.isReady" class="i18n-loading" />
   <wd-config-provider v-else :theme="isDark ? 'dark' : 'light'" :theme-vars="themeVars" class="h-screen">
-    <KuRootView />
+    <view
+      class="flex flex-col" :class="navbarStore.hideNavbar ? [] : ['app', { dark: isDark }]"
+    >
+      <wd-navbar
+        v-if="!navbarStore.hideNavbar" :title="navbarStore.title" :bordered="false" safe-area-inset-top :left-arrow="navbarStore.showLeftButton"
+        @click-left="handleClickLeft"  />
+      <view :class="navbarStore.hideNavbar ? [] : 'flex-1 overflow-hidden'">
+        <KuRootView />
+      </view>
+    </view>
     <ComScanCode v-if="scanState.visible" />
     <wd-toast />
     <wd-notify />
@@ -30,6 +39,8 @@
 import { useConfigProvider } from '@wot-ui/ui'
 
 const themeVars = reactive({
+  // 'navbar-color':'#fff',
+  // 'navbar-bg':'transparent',
   'primary-6': '#2d8cf0',
   'upload-size': '60px',
   'input-cell-label-width': 'auto',
@@ -51,6 +62,17 @@ useConfigProvider({
 const navbarStore = useNavbarStore()
 const localeStore = useLocaleStore()
 const loadingStore = useLoadingStore()
+const router = useRouter()
+
+function handleClickLeft() {
+  if (getCurrentPages().length > 1) {
+    router.back().catch(() => {
+      router.relaunch({ name: 'pagesIndex' })
+    })
+    return
+  }
+  router.relaunch({ name: 'pagesIndex' })
+}
 
 const route = useRoute()
 watch(() => route.value.path, () => {

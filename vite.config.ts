@@ -1,15 +1,36 @@
-import { createReadStream, existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { createReadStream, existsSync, promises as fsPromises, readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { defineConfig, loadEnv } from 'vite'
 import uni from '@dcloudio/vite-plugin-uni'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
-import UniPages from '@uni-helper/vite-plugin-uni-pages'
-import UniLayouts from '@uni-helper/vite-plugin-uni-layouts'
-import { generateRouter } from '@meng-xi/vite-plugin'
+import { generateUni } from '@meng-xi/vite-plugin'
 import UniKuRoot from '@uni-ku/root'
 import uniSubpackagePlaceholder from 'vite-plugin-uni-subpackage-placeholder'
+
+/**
+ * @meng-xi/vite-plugin 的 writeFileContent 直接用 writeFile 落盘（先截断再写），
+ * 而 @uni-ku/root 会监听 pages.json 并在变更时同步读取，可能读到截断中的空文件而崩溃。
+ * 这里覆盖为「临时文件 + rename」的原子写入，不修改 node_modules，升级依赖后依然生效。
+ */
+const pluginFs = createRequire(resolve(__dirname, 'package.json'))('@meng-xi/vite-plugin/common/fs') as {
+  writeFileContent: (filePath: string, content: string) => Promise<void>
+}
+pluginFs.writeFileContent = async (filePath, content) => {
+  const dir = dirname(filePath)
+  const tmpPath = join(dir, `.${basename(filePath)}.${process.pid}.${Date.now()}.tmp`)
+  try {
+    await fsPromises.mkdir(dir, { recursive: true })
+    await fsPromises.writeFile(tmpPath, content, 'utf-8')
+    await fsPromises.rename(tmpPath, filePath)
+  }
+  catch (error) {
+    await fsPromises.unlink(tmpPath).catch(() => {})
+    throw error
+  }
+}
 
 /** 开发环境：将 locale-remote/ 映射到 /wxStaticFile/static/locale/，与线上静态资源路径一致 */
 function localeRemoteDevPlugin(): Plugin {
@@ -116,6 +137,54 @@ export default defineConfig(async ({ command, mode }) => {
   }
 
   const sassBaseUrl = resolveSassBaseUrl()
+  const generateUniPlugin = generateUni({
+    pagesJsonPath: 'src/pages.json',
+    pages: {
+      pagesDir: 'src/pages',
+      subPackages: [
+        { root: 'pages-shared-core', dir: 'src/pages-shared-core' },
+        { root: 'pages-shared-heavy', dir: 'src/pages-shared-heavy' },
+        { root: 'pages-test', dir: 'src/pages-test' },
+      ],
+      entryPage: 'pages/index',
+      routeConfigBlock: 'route-config',
+      titleFallback: 'none',
+      excludePatterns: ['node_modules', 'components', 'uni_modules'],
+    },
+    router: {
+      outputPath: 'src/router/config.ts',
+      dts: false,
+      includeSubPackages: true,
+      outputFormat: 'ts',
+      exportTypes: true,
+      metaMapping: { navigationBarTitleText: 'title', requireAuth: 'requireAuth' },
+    },
+    verbose: false,
+  })
+
+  // ---------------------------------------------------------------------------
+  // 修复 @meng-xi/vite-plugin generateUni 的 transform 在 uni-app dev 模式下漏掉
+  // defineUniPage 宏替换的问题（跟上面 writeFileContent 同一 monkeypatch 模式）。
+  //
+  // 根因：generateUni 内部 hook 只匹配 `?vue&type=script` 子请求，
+  //       但 uni-app 编译器在 dev 模式下可能直接处理原始 .vue 文件，
+  //       不走 Vite SFC 拆分流程 → defineUniPage 原样跑到运行时 → ReferenceError。
+  // 修法：在原 transform 外面包一层，原始 .vue 文件（无 ?type= 后缀）也手动喂给它。
+  // ---------------------------------------------------------------------------
+  const _origTransform = generateUniPlugin.transform
+  if (typeof _origTransform === 'function') {
+    generateUniPlugin.transform = function (code: string, id: string) {
+      // 原始 .vue 文件（无 ?type= 后缀）：uni-app dev 模式下可能直接处理原始文件，
+      // 绕过了标准 Vite SFC 拆分 → 手动构造 type=script 子请求喂给原 transform
+      if (/\.vue(?:\?|$)/i.test(id) && !/[?&]type=/.test(id)) {
+        const scriptId = `${id}${id.includes('?') ? '&' : '?'}vue&type=script`
+        return _origTransform.call(this, code, scriptId)
+      }
+      return _origTransform.call(this, code, id)
+    }
+  } else {
+    throw new Error('generateUniPlugin.transform not found, cannot monkeypatch defineUniPage macro transform')
+  }
 
   return {
     resolve: {
@@ -134,35 +203,12 @@ export default defineConfig(async ({ command, mode }) => {
       command === 'serve' ? localeRemoteDevPlugin() : null,
       injectManifestEnvPlugin(env),
       /**
-       * vite-plugin-uni-pages
-       * @see https://github.com/uni-helper/vite-plugin-uni-pages
+       * @meng-xi/vite-plugin generateUni
+       * 一体化生成 pages.json 与路由配置（替代 vite-plugin-uni-pages / vite-plugin-uni-layouts）
+       * 布局已上移至 App.ku.vue 统一承载
+       * @see https://mengxi-studio.github.io/uni-router/guide/generate-uni.html
        */
-      UniPages({
-        subPackages: [
-          'src/pages-shared-core',
-          'src/pages-shared-heavy',
-          'src/pages-test',
-        ],
-        exclude: ['**/components/**/*.*', '**/uni_modules/**/*.*'],
-      }),
-
-      /**
-       * @meng-xi/vite-plugin generateRouter
-       * @see https://mengxi-studio.github.io/vite-plugin/plugins/generate-router.html
-       */
-      generateRouter({
-        pagesJsonPath: 'src/pages.json',
-        outputPath: 'src/router/config.ts',
-        dts: 'src/router.d.ts',
-        includeSubPackages: true,
-        verbose: false,
-      }),
-
-      /**
-       * vite-plugin-uni-layouts
-       * @see https://github.com/uni-helper/vite-plugin-uni-layouts
-       */
-      UniLayouts(),
+      generateUniPlugin,
 
       /**
        * unocss

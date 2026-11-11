@@ -8,11 +8,12 @@ export const routes: RouteConfig[] = [
 	{
 		path: '/pages/index',
 		name: 'pagesIndex',
-		meta: { title: '首页' }
+		meta: { title: '首页', showLeftButton: false }
 	},
 	{
 		path: '/pages/login/index',
-		name: 'pagesLoginIndex'
+		name: 'pagesLoginIndex',
+		meta: { hideNavbar: true }
 	},
 	{
 		path: '/pages-shared-core/pages/placeholder',

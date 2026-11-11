@@ -2,8 +2,8 @@
 page,root-portal {
   box-sizing: border-box;
   // 组件级变量不会随 ConfigProvider 传到小程序自定义组件，需在 page 声明
-  --wot-navbar-bg: transparent;
-  --wot-navbar-color: #fff;
+  // --wot-navbar-bg: transparent;
+  // --wot-navbar-color: #fff;
   --wot-primary-6: #{$-color-theme};
 }
 .border-box {

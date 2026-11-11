@@ -654,7 +654,7 @@ defineExpose({
                     :disabled="isRowDisabled(item)"
                     shape="dot"
                     icon-placement="left"
-                    :custom-class="`overflow-hidden !py-2 ${isRowSelected(item) ? 'selected' : ''}`"
+                    :custom-class="`overflow-hidden imp-py-2 ${isRowSelected(item) ? 'selected' : ''}`"
                   >
                     {{ formatLabel ? formatLabel(item) : item[labelKey] }}
                   </wd-radio>
@@ -667,7 +667,7 @@ defineExpose({
                     :disabled="isRowDisabled(item)"
                     shape="square"
                     :custom-label-class="`flex-1 text-left ${isRowSelected(item) ? '' : 'truncate'}`"
-                    custom-class="!flex items-center overflow-hidden !py-2"
+                    custom-class="imp-flex items-center overflow-hidden imp-py-2"
                   >
                     {{ formatLabel ? formatLabel(item) : item[labelKey] }}
                   </wd-checkbox>

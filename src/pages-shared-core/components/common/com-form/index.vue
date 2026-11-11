@@ -161,7 +161,7 @@ defineOptions({ inheritAttrs: false })
 
 /**
  * com-form 自身属性；layout / valueAlign 等可走 attrs，用于同一 wd-form 下多块 com-form 差异化。
- * valueAlign 默认 left：未设置时不继承 Form，避免多块被 Form 统一盖掉。
+ * valueAlign 未设置时按布局决定：水平右对齐，垂直左对齐。
  */
 const props = defineProps({
   config: {
@@ -342,7 +342,9 @@ function resolveLayout(item) {
   const layout = resolveComFormProp(item, 'layout')
   if (layout !== undefined)
     return layout
-  return resolveBooleanComForm(item, 'vertical') ? 'vertical' : undefined
+  if (resolveBooleanComForm(item, 'vertical'))
+    return 'vertical'
+  return formProvide?.props?.layout || 'horizontal'
 }
 
 /** 业务组件有效禁用：item > com-form > Form（原生 wd-* 走 useFormDisabled） */
@@ -361,8 +363,8 @@ function resolveItemContext(formItem, index) {
   const layout = resolveLayout(formItem)
   const vertical = layout === 'vertical' || resolveBooleanComForm(formItem, 'vertical')
   const border = resolveBooleanComForm(formItem, 'border', props.border)
-  // 默认 left：保证未配置时各 com-form 一致，且不被 Form 的 value-align 统一覆盖
-  const valueAlign = resolveComFormProp(formItem, 'valueAlign') || 'left'
+  const configuredValueAlign = resolveComFormProp(formItem, 'valueAlign')
+  const valueAlign = configuredValueAlign || (vertical ? 'left' : 'right')
 
   let isLink = false
   if (formItem.isLink !== undefined)

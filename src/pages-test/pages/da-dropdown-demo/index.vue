@@ -1,13 +1,8 @@
-<route>
-{
-  "layout": "default",
-  "style": {
-    "navigationBarTitleText": "Dropdown 示例"
-  }
-}
-</route>
-
 <script setup lang="ts">
+defineUniPage({
+  title: 'Dropdown 示例',
+})
+
 import type { DaDropdownMenuListItem } from '@/pages-shared-core/components/common/da-dropdown/typing'
 
 const statusOptions = [

@@ -1,13 +1,8 @@
-<route>
-{
-  "layout": "default",
-  "style": {
-    "navigationBarTitleText": "大文件上传"
-  }
-}
-</route>
-
 <script setup lang="ts">
+defineUniPage({
+  title: '大文件上传',
+})
+
 import { configToSchema } from '@/utils/formConfig'
 import { useForm } from '@/composables/useForm'
 

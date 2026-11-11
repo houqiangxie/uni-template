@@ -16,7 +16,6 @@
     "moduleResolution": "node",
     "types": [
       "vite/client",
-      "vite-plugin-pages/client",
       "@wot-ui/ui/global"
     ],
     "paths": {

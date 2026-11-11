@@ -1,13 +1,9 @@
-<route>
-{
-  "layout": "default",
-  "style": {
-    "navigationBarTitleText": "ComSelect 本地分页"
-  }
-}
-</route>
-
 <script setup lang="ts">
+defineUniPage({
+  title: 'ComSelect 本地分页',
+})
+const router = useRouter()
+
 const selected = ref<string | number | Array<string | number>>()
 const selectedName = ref('')
 
@@ -19,6 +15,15 @@ const columns = Array.from({ length: 80 }, (_, i) => ({
 function onChange(row: Record<string, unknown> | Record<string, unknown>[]) {
   console.log('[com-select-demo] change', row)
 }
+onMounted(() => {
+  useNavbarStore().setTitle('ComSelect 本33333地分页')
+})
+const handleClick = () => {
+  router.push({
+    path: '/pages-test/pages/form-demo/index',
+  })
+}
+
 </script>
 
 <template>
@@ -45,6 +50,7 @@ function onChange(row: Record<string, unknown> | Record<string, unknown>[]) {
       <view class="demo-result">
         当前值：{{ selected ?? '空' }} / {{ selectedName || '-' }}
       </view>
+      <wd-button type="primary" @click="handleClick">清空</wd-button>
     </view>
   </view>
 </template>

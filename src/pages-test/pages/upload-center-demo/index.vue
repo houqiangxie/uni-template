@@ -1,13 +1,8 @@
-<route>
-{
-  "layout": "default",
-  "style": {
-    "navigationBarTitleText": "上传中心"
-  }
-}
-</route>
-
 <script setup lang="ts">
+defineUniPage({
+  title: '上传中心',
+})
+
 const router = useRouter()
 
 const UPLOAD_SESSION_ID = 'upload-center-demo'

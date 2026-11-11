@@ -1,13 +1,8 @@
-<route>
-{
-  "layout": "default",
-  "style": {
-    "navigationBarTitleText": "表单示例"
-  }
-}
-</route>
-
 <script setup lang="ts">
+defineUniPage({
+  title: '表单示例',
+})
+
 import { configToSchema, loopField, modelRules } from '@/utils/formConfig'
 import { useForm } from '@/composables/useForm'
 
@@ -66,7 +61,7 @@ const formModel = reactive({
 
 const basicConfig = computed(() => [
   { prop: 'name', label: '姓名', compType: 'input', required: true },
-  { prop: 'phone', label: '手机号', compType: 'input', required: true, validationType: 'phone', valueAlign: 'left' },
+  { prop: 'phone', label: '手机号', compType: 'input', required: true, validationType: 'phone', layout:'vertical' },
   { prop: 'email', label: '邮箱', compType: 'input', validationType: 'email' },
   { prop: 'gender', label: '性别', compType: 'radio', columns: genderOptions },
   { prop: 'hobbies', label: '爱好', compType: 'checkbox', columns: hobbyOptions },
@@ -216,7 +211,7 @@ function handleReset() {
     <view class="flex-1 overflow-hidden">
       <scroll-view class="container h-full" scroll-y :scroll-top="scrollTop" scroll-with-animation>
 
-        <wd-form ref="formRef" :model="formModel" :schema="schema" layout="vertical" value-align="left" >
+        <wd-form ref="formRef" :model="formModel" :schema="schema" >
           <view class="form-demo__section">
             <view class="form-demo__section-title">基础信息</view>
             <com-form :config="basicConfig" :form="formModel" embedded />

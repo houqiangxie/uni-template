@@ -1,14 +1,11 @@
-<route>
-{
-  "layout": "default",
-  "style": {
-    "navigationBarTitleText": "首页",
-    "showLeftButton": false
-  }
-}
-</route>
-
 <script setup lang="ts">
+defineUniPage({
+  title: '首页',
+  meta: {
+    showLeftButton: false,
+  },
+})
+
 const { t } = useI18n()
 const router = useRouter()
 const userStore = useUserStore()

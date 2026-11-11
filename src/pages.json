@@ -1,140 +1,125 @@
 {
-  "globalStyle": {
-    "navigationBarTitleText": "Uni 模板",
-    "navigationBarBackgroundColor": "@navBgColor",
-    "navigationBarTextStyle": "@navTxtStyle",
-    "backgroundColor": "@bgColor",
-    "backgroundTextStyle": "@bgTxtStyle",
-    "backgroundColorTop": "@bgColorTop",
-    "backgroundColorBottom": "@bgColorBottom",
-    "navigationStyle": "custom"
-  },
-  "easycom": {
-    "autoscan": true,
-    "custom": {
-      "^wd-(.*)": "@wot-ui/ui/components/wd-$1/wd-$1.vue",
-      "mp-html": "@/pages-shared-heavy/uni_modules/mp-html/mp-html.vue",
-      "com-chart": "@/pages-shared-heavy/components/common/ComChart.vue",
-      "uni-datetime-picker": "@/pages-shared-core/uni_modules/uni-datetime-picker/components/uni-datetime-picker/uni-datetime-picker.vue",
-      "da-dropdown": "@/pages-shared-core/components/common/da-dropdown/index.vue",
-      "com-date-time-range-select": "@/pages-shared-core/components/common/ComDateTimeRangeSelect.vue",
-      "com-select": "@/pages-shared-core/components/common/ComSelect/index.vue",
-      "com-tree": "@/pages-shared-core/components/common/ComTree/index.vue",
-      "com-upload": "@/pages-shared-core/components/common/ComUpload.vue",
-      "sign": "@/pages-shared-core/components/common/Sign.vue",
-      "com-form": "@/pages-shared-core/components/common/com-form/index.vue",
-      "com-locale-switch": "@/pages-shared-core/components/common/ComLocaleSwitch.vue",
-      "scroll-list": "@/pages-shared-core/components/common/ScrollList.vue",
-      "empty": "@/pages-shared-core/components/common/Empty.vue"
-    }
-  },
-  "pages": [
-    {
-      "path": "pages/index",
-      "type": "home",
-      "layout": "default",
-      "style": {
-        "navigationBarTitleText": "首页",
-        "showLeftButton": false
-      }
-    },
-    {
-      "path": "pages/login/index",
-      "type": "page",
-      "style": {
-        "navigationStyle": "custom",
-        "hideNavbar": true
-      }
-    }
-  ],
-  "preloadRule": {
-    "pages/index": {
-      "network": "all",
-      "packages": [
-        "pages-shared-core"
-      ]
-    }
-  },
-  "__esModule": true,
-  "subPackages": [
-    {
-      "root": "pages-shared-core",
-      "pages": [
-        {
-          "path": "pages/placeholder",
-          "type": "page"
-        }
-      ]
-    },
-    {
-      "root": "pages-shared-heavy",
-      "pages": [
-        {
-          "path": "pages/placeholder",
-          "type": "page"
-        }
-      ]
-    },
-    {
-      "root": "pages-test",
-      "pages": [
-        {
-          "path": "pages/chart-demo/index",
-          "type": "page",
-          "layout": "default",
-          "style": {
-            "navigationBarTitleText": "图表示例"
-          }
-        },
-        {
-          "path": "pages/chunk-upload-demo/index",
-          "type": "page",
-          "layout": "default",
-          "style": {
-            "navigationBarTitleText": "大文件上传"
-          }
-        },
-        {
-          "path": "pages/com-select-demo/index",
-          "type": "page",
-          "layout": "default",
-          "style": {
-            "navigationBarTitleText": "ComSelect 本地分页"
-          }
-        },
-        {
-          "path": "pages/da-dropdown-demo/index",
-          "type": "page",
-          "layout": "default",
-          "style": {
-            "navigationBarTitleText": "Dropdown 示例"
-          }
-        },
-        {
-          "path": "pages/form-demo/index",
-          "type": "page",
-          "layout": "default",
-          "style": {
-            "navigationBarTitleText": "表单示例"
-          }
-        },
-        {
-          "path": "pages/scan-demo/index",
-          "type": "page",
-          "layout": "default",
-          "style": {
-            "navigationBarTitleText": "扫码示例"
-          }
-        },
-        {
-          "path": "pages/upload-center-demo/index",
-          "type": "page",
-          "layout": "default",
-          "style": {
-            "navigationBarTitleText": "上传中心"
-          }
-        }
-      ]
-    }
-  ]
+	"globalStyle": {
+		"navigationBarTitleText": "Uni 模板",
+		"navigationBarBackgroundColor": "@navBgColor",
+		"navigationBarTextStyle": "@navTxtStyle",
+		"backgroundColor": "@bgColor",
+		"backgroundTextStyle": "@bgTxtStyle",
+		"backgroundColorTop": "@bgColorTop",
+		"backgroundColorBottom": "@bgColorBottom",
+		"navigationStyle": "custom"
+	},
+	"easycom": {
+		"autoscan": true,
+		"custom": {
+			"^wd-(.*)": "@wot-ui/ui/components/wd-$1/wd-$1.vue",
+			"mp-html": "@/pages-shared-heavy/uni_modules/mp-html/mp-html.vue",
+			"com-chart": "@/pages-shared-heavy/components/common/ComChart.vue",
+			"uni-datetime-picker": "@/pages-shared-core/uni_modules/uni-datetime-picker/components/uni-datetime-picker/uni-datetime-picker.vue",
+			"da-dropdown": "@/pages-shared-core/components/common/da-dropdown/index.vue",
+			"com-date-time-range-select": "@/pages-shared-core/components/common/ComDateTimeRangeSelect.vue",
+			"com-select": "@/pages-shared-core/components/common/ComSelect/index.vue",
+			"com-tree": "@/pages-shared-core/components/common/ComTree/index.vue",
+			"com-upload": "@/pages-shared-core/components/common/ComUpload.vue",
+			"sign": "@/pages-shared-core/components/common/Sign.vue",
+			"com-form": "@/pages-shared-core/components/common/com-form/index.vue",
+			"com-locale-switch": "@/pages-shared-core/components/common/ComLocaleSwitch.vue",
+			"scroll-list": "@/pages-shared-core/components/common/ScrollList.vue",
+			"empty": "@/pages-shared-core/components/common/Empty.vue"
+		}
+	},
+	"pages": [
+		{
+			"path": "pages/index",
+			"style": {
+				"navigationBarTitleText": "首页"
+			},
+			"meta": {
+				"showLeftButton": false
+			}
+		},
+		{
+			"path": "pages/login/index",
+			"style": {
+				"navigationStyle": "custom"
+			},
+			"meta": {
+				"hideNavbar": true
+			}
+		}
+	],
+	"preloadRule": {
+		"pages/index": {
+			"network": "all",
+			"packages": [
+				"pages-shared-core"
+			]
+		}
+	},
+	"__esModule": true,
+	"subPackages": [
+		{
+			"root": "pages-shared-core",
+			"pages": [
+				{
+					"path": "pages/placeholder"
+				}
+			]
+		},
+		{
+			"root": "pages-shared-heavy",
+			"pages": [
+				{
+					"path": "pages/placeholder"
+				}
+			]
+		},
+		{
+			"root": "pages-test",
+			"pages": [
+				{
+					"path": "pages/chart-demo/index",
+					"style": {
+						"navigationBarTitleText": "图表示例"
+					}
+				},
+				{
+					"path": "pages/chunk-upload-demo/index",
+					"style": {
+						"navigationBarTitleText": "大文件上传"
+					}
+				},
+				{
+					"path": "pages/com-select-demo/index",
+					"style": {
+						"navigationBarTitleText": "ComSelect 本地分页"
+					}
+				},
+				{
+					"path": "pages/da-dropdown-demo/index",
+					"style": {
+						"navigationBarTitleText": "Dropdown 示例"
+					}
+				},
+				{
+					"path": "pages/form-demo/index",
+					"style": {
+						"navigationBarTitleText": "表单示例"
+					}
+				},
+				{
+					"path": "pages/scan-demo/index",
+					"style": {
+						"navigationBarTitleText": "扫码示例"
+					}
+				},
+				{
+					"path": "pages/upload-center-demo/index",
+					"style": {
+						"navigationBarTitleText": "上传中心"
+					}
+				}
+			]
+		}
+	]
 }

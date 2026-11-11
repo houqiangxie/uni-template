@@ -1,13 +1,8 @@
-<route>
-{
-  "layout": "default",
-  "style": {
-    "navigationBarTitleText": "扫码示例"
-  }
-}
-</route>
-
 <script setup lang="ts">
+defineUniPage({
+  title: '扫码示例',
+})
+
 import { scanCode, scanCodeFromImage } from '@/composables/useScanCode'
 
 const lastResult = ref('')

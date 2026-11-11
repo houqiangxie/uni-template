@@ -1,13 +1,8 @@
-<route>
-{
-  "layout": "default",
-  "style": {
-    "navigationBarTitleText": "图表示例"
-  }
-}
-</route>
-
 <script setup lang="ts">
+defineUniPage({
+  title: '图表示例',
+})
+
 const chartOption = ref({
   tooltip: {
     trigger: 'axis',

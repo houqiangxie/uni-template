@@ -6,7 +6,7 @@
 
 - Vue 3 + `<script setup>` + TypeScript
 - Vite 5 + `@dcloudio/vite-plugin-uni`
-- 约定式路由（`@uni-helper/vite-plugin-uni-pages`）与布局系统
+- 约定式路由与 pages.json 一体化生成（`@meng-xi/vite-plugin` generateUni），根组件统一承载布局
 - Pinia + `pinia-plugin-unistorage` 持久化
 - UnoCSS + Wot UI
 - 远程 / 本地 i18n（可按环境开关）

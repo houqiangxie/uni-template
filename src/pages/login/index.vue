@@ -1,13 +1,13 @@
-<route>
-  {
-    "style": {
-      "navigationStyle": "custom",
-      "hideNavbar": true,
-    }
-  }
-  </route>
-
 <script setup>
+defineUniPage({
+  style: {
+    navigationStyle: 'custom',
+  },
+  meta: {
+    hideNavbar: true,
+  },
+})
+
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
