@@ -1,5 +1,7 @@
-import { createI18n } from 'vue-i18n'
+import { ref, shallowRef } from 'vue'
+import { enableI18n } from '@/utils/config'
 import { fetchAllLocaleMessages } from './load-messages'
+import { syncUiLocale } from './sync-ui-locale'
 import enUS from './en-US'
 import zhCN from './zh-CN'
 import {
@@ -10,13 +12,23 @@ import {
   isSupportedLocale,
 } from './types'
 
+type MessageTree = Record<string, unknown>
+type NamedParams = Record<string, unknown>
+
 /** 已加载的语言包 */
 const loadedLocales = new Set<LocaleType>()
 
-const builtinMessages: Record<LocaleType, typeof zhCN> = {
-  'zh-CN': zhCN,
-  'en-US': enUS,
+const builtinMessages: Record<LocaleType, MessageTree> = {
+  'zh-CN': zhCN as unknown as MessageTree,
+  'en-US': enUS as unknown as MessageTree,
 }
+
+const locale = ref<LocaleType>(DEFAULT_LOCALE)
+const messagesMap = shallowRef<Partial<Record<LocaleType, MessageTree>>>({
+  [DEFAULT_LOCALE]: builtinMessages[DEFAULT_LOCALE],
+})
+
+loadedLocales.add(DEFAULT_LOCALE)
 
 /** 远程语言包覆盖内置文案，缺失 key 保留 fallback，避免显示原始 key */
 function deepMergeMessages(
@@ -47,23 +59,44 @@ function deepMergeMessages(
   return result
 }
 
-function registerLocaleMessages(locale: LocaleType, messages: object): void {
-  i18n.global.setLocaleMessage(locale, messages as typeof zhCN)
-  loadedLocales.add(locale)
+function getByPath(tree: MessageTree | undefined, path: string): string | undefined {
+  if (!tree)
+    return undefined
+  const parts = path.split('.')
+  let cur: unknown = tree
+  for (const part of parts) {
+    if (cur == null || typeof cur !== 'object')
+      return undefined
+    cur = (cur as Record<string, unknown>)[part]
+  }
+  return typeof cur === 'string' ? cur : undefined
 }
 
-export const i18n = createI18n({
-  legacy: false,
-  locale: DEFAULT_LOCALE,
-  fallbackLocale: DEFAULT_LOCALE,
-  messages: { [DEFAULT_LOCALE]: zhCN },
-  globalInjection: true,
-  silentTranslationWarn: true,
-  missingWarn: false,
-  fallbackWarn: false,
-})
+function interpolate(template: string, params?: NamedParams): string {
+  if (!params)
+    return template
+  return template.replace(/\{(\w+)\}/g, (_match, key: string) => {
+    const value = params[key]
+    return value == null ? `{${key}}` : String(value)
+  })
+}
 
-loadedLocales.add(DEFAULT_LOCALE)
+/** 翻译：按当前语言取值，缺省回退默认语言；支持 `{name}` 简单插值 */
+export function t(key: string, params?: NamedParams): string {
+  const active = locale.value
+  const text = getByPath(messagesMap.value[active], key)
+    ?? getByPath(messagesMap.value[DEFAULT_LOCALE], key)
+    ?? key
+  return interpolate(text, params)
+}
+
+function registerLocaleMessages(target: LocaleType, messages: object): void {
+  messagesMap.value = {
+    ...messagesMap.value,
+    [target]: messages as MessageTree,
+  }
+  loadedLocales.add(target)
+}
 
 /** 将 uni-app 系统语言映射为项目语言 */
 export function mapSystemLocale(lang?: string): LocaleType {
@@ -129,11 +162,12 @@ export function getInitialLocale(): LocaleType {
   }
 }
 
-/** 切换语言（启动时已加载全部语言包，同步切换） */
-export function switchLocale(locale: LocaleType): boolean {
-  if (!loadedLocales.has(locale))
+/** 切换语言（启动时已加载全部语言包，同步切换；同时对齐 Wot UI 文案） */
+export function switchLocale(target: LocaleType): boolean {
+  if (!loadedLocales.has(target))
     return false
-  i18n.global.locale.value = locale
+  locale.value = target
+  syncUiLocale(target)
   return true
 }
 
@@ -145,20 +179,20 @@ async function initLocaleMessages(): Promise<void> {
   registerLocaleMessages('en-US', enUS)
 
   const remoteMessages = await fetchAllLocaleMessages(SUPPORTED_LOCALES)
-  for (const locale of SUPPORTED_LOCALES) {
-    const remote = remoteMessages[locale]
-    const builtin = builtinMessages[locale]
+  for (const item of SUPPORTED_LOCALES) {
+    const remote = remoteMessages[item]
+    const builtin = builtinMessages[item]
     if (remote) {
       registerLocaleMessages(
-        locale,
+        item,
         deepMergeMessages(
-          builtin as unknown as Record<string, unknown>,
+          builtin,
           remote as Record<string, unknown>,
         ),
       )
     }
-    else if (!loadedLocales.has(locale)) {
-      registerLocaleMessages(locale, builtin)
+    else if (!loadedLocales.has(item)) {
+      registerLocaleMessages(item, builtin)
     }
   }
 }
@@ -186,9 +220,9 @@ export async function setupI18n(): Promise<LocaleType> {
   return active
 }
 
-export function isLocaleLoaded(locale: LocaleType): boolean {
-  return loadedLocales.has(locale)
+export function isLocaleLoaded(target: LocaleType): boolean {
+  return loadedLocales.has(target)
 }
 
-export { SUPPORTED_LOCALES }
-export default i18n
+export { locale, SUPPORTED_LOCALES }
+export default { t, locale, switchLocale }

@@ -1,5 +1,5 @@
 import md5 from 'crypto-js/md5'
-import i18n from '@/locale'
+import { t } from '@/locale'
 
 export interface RequestConfig {
   method?: string
@@ -183,7 +183,7 @@ function showRequestMessage(message: string, type: 'danger' | 'warning' | 'succe
 
 function tRequest(key: string, fallback: string) {
   try {
-    const msg = i18n.global.t(`request.${key}`)
+    const msg = t(`request.${key}`)
     return typeof msg === 'string' && msg !== `request.${key}` ? msg : fallback
   }
   catch {

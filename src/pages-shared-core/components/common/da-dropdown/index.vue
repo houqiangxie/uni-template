@@ -1,6 +1,14 @@
 <template>
   <view class="da-dropdown" :class="{ 'is-fixed': fixedTop, 'has-search': hasSearch }" :style="dropdownStyle">
-    <view :class="`da-dropdown-header flex justify-between gap-2 ${hasSearch && menuList.length <= 2 ? '' : 'flex-col'}`">
+    <view
+      :class="[
+        `da-dropdown-header flex justify-between gap-2 ${hasSearch && visibleMenuItems.length <= 1 ? '' : 'flex-col'}`,
+        {
+          'is-search-single-menu': isSingleMenuWithSearch,
+          'is-search-stacked-menu': isStackedSearchMenu,
+        },
+      ]"
+    >
       <view v-if="hasSearch && searchItem" class="da-dropdown-search">
         <Search
           v-model="searchItem!.value"
@@ -11,7 +19,13 @@
         />
       </view>
       <!-- 菜单（项多时可横向滚动） -->
-      <scroll-view class="da-dropdown-menu" scroll-x enable-flex :show-scrollbar="false">
+      <scroll-view
+        class="da-dropdown-menu"
+        :style="menuScrollStyle"
+        scroll-x
+        enable-flex
+        :show-scrollbar="false"
+      >
         <view class="da-dropdown-menu-inner">
           <template v-for="(item, index) in menuList" :key="item.prop || index">
             <view
@@ -101,14 +115,13 @@ import {
   hasDaterangeValue,
   hasFieldValue,
   isAllValue,
-  isEmptyObject,
   isFieldMenuType,
   isFieldPopupType,
   isSameValue,
   menuInitOpts,
   updateMenuDisplayLabel,
 } from './utils'
-import type { DaDropdownMenuListItem } from './typing'
+import type { DaDropdownMenuListItem, DaFilterItemOption } from './typing'
 import DropdownPicker from './components/picker.vue'
 import DropdownCell from './components/cell.vue'
 import DropdownFilter from './components/filter.vue'
@@ -147,7 +160,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   open: [index: number]
   close: [index: number, menuList: RuntimeMenuItem[]]
-  confirm: [partial: Record<string, unknown>]
+  confirm: [partial: Record<string, unknown>, modelValue: Record<string, unknown>]
   'update:modelValue': [value: Record<string, unknown>]
 }>()
 
@@ -168,6 +181,26 @@ const menuList = ref<RuntimeMenuItem[]>([])
 const hasSearch = ref(false)
 const searchItem = ref<RuntimeMenuItem | null>(null)
 const searchComponentProps = computed(() => searchItem.value?.componentProps || searchItem.value?.componentProp || {})
+const visibleMenuItems = computed(() => menuList.value.filter(item => !item.hidden && item.type !== 'search'))
+const isSingleMenuWithSearch = computed(() => hasSearch.value && visibleMenuItems.value.length === 1)
+const isStackedSearchMenu = computed(() => hasSearch.value && visibleMenuItems.value.length > 1)
+const singleMenuWidth = ref<number | null>(null)
+const menuScrollStyle = computed(() => {
+  if (isSingleMenuWithSearch.value) {
+    return {
+      maxWidth: '100%',
+      flex: '0 0 auto',
+      width: singleMenuWidth.value === null ? 'auto' : `${singleMenuWidth.value}px`,
+    }
+  }
+  if (isStackedSearchMenu.value) {
+    return {
+      alignSelf: 'stretch',
+      width: '100%',
+    }
+  }
+  return {}
+})
 const popTop = ref(90)
 let closeTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -205,10 +238,69 @@ async function updatePopTop() {
   }
 }
 
-function resolveMenuItemValue(prop: string, menuIndex: number) {
+async function updateSingleMenuWidth() {
+  if (!isSingleMenuWithSearch.value) {
+    singleMenuWidth.value = null
+    return
+  }
+
+  singleMenuWidth.value = null
+  try {
+    const itemRects = await getRect('.da-dropdown-menu-item', true, instance?.proxy)
+    singleMenuWidth.value = Math.ceil(
+      itemRects.reduce((width, rect) => width + (rect.width || 0), 0),
+    )
+  }
+  catch (error) {
+    console.error('计算下拉菜单宽度失败', error)
+  }
+}
+
+function getModelMenuItemValue(item: RuntimeMenuItem) {
   const model = props.modelValue
-  if (model && Object.prototype.hasOwnProperty.call(model, prop))
-    return deepClone(model[prop])
+  if (!model)
+    return { found: false, value: undefined as unknown }
+
+  if (item.type === 'filter') {
+    const options = Array.isArray(item.options)
+      ? item.options.filter((option): option is DaFilterItemOption => 'prop' in option)
+      : []
+    const flatValue: Record<string, unknown> = {}
+    let hasFlatValue = false
+
+    options.forEach((option) => {
+      if (!option.prop)
+        return
+
+      if (Object.prototype.hasOwnProperty.call(model, option.prop)) {
+        flatValue[option.prop] = deepClone(model[option.prop])
+        hasFlatValue = true
+      }
+      else if (option.type === 'input-range'
+        && (Object.prototype.hasOwnProperty.call(model, `${option.prop}Start`)
+          || Object.prototype.hasOwnProperty.call(model, `${option.prop}End`))) {
+        flatValue[option.prop] = [
+          model[`${option.prop}Start`] ?? '',
+          model[`${option.prop}End`] ?? '',
+        ]
+        hasFlatValue = true
+      }
+    })
+
+    if (hasFlatValue)
+      return { found: true, value: flatValue }
+  }
+
+  if (item.prop && Object.prototype.hasOwnProperty.call(model, item.prop))
+    return { found: true, value: deepClone(model[item.prop]) }
+
+  return { found: false, value: undefined as unknown }
+}
+
+function resolveMenuItemValue(item: RuntimeMenuItem, menuIndex: number) {
+  const modelValue = getModelMenuItemValue(item)
+  if (modelValue.found)
+    return modelValue.value
 
   const fromMenu = props.dropdownMenu?.[menuIndex]
   if (fromMenu?.defaultValue !== undefined)
@@ -226,7 +318,9 @@ function applyItemValueState(item: RuntimeMenuItem, value: unknown) {
 function getMenuValue() {
   const obj: Record<string, unknown> = {}
   menuList.value.forEach((k) => {
-    if (k.prop)
+    if (k.type === 'filter' && k.value && typeof k.value === 'object' && !Array.isArray(k.value))
+      Object.assign(obj, k.value)
+    else if (k.prop)
       obj[k.prop] = k.value
   })
   return obj
@@ -237,8 +331,9 @@ function emitModelValue() {
 }
 
 function confirmAndEmit(partial: Record<string, unknown>) {
+  const modelValue = getMenuValue()
   emitModelValue()
-  emit('confirm', partial)
+  emit('confirm', partial, modelValue)
 }
 
 function buildMenuItemFromSource(sourceItem: DaDropdownMenuListItem) {
@@ -291,7 +386,10 @@ function syncMenuConfig() {
     }
   }
 
-  nextTick(updatePopTop)
+  nextTick(() => {
+    updatePopTop()
+    updateSingleMenuWidth()
+  })
 }
 
 function initData() {
@@ -335,13 +433,13 @@ function initData() {
       ensureAllOption(item.options, item.showAll)
     }
 
-    applyItemValueState(item, resolveMenuItemValue(item.prop, i))
+    applyItemValueState(item, resolveMenuItemValue(item, i))
 
     if (item.type === 'search') {
       item.isHidden = true
       searchItem.value = item
       hasSearch.value = true
-      const searchVal = resolveMenuItemValue(item.prop, i)
+      const searchVal = resolveMenuItemValue(item, i)
       if (searchVal !== undefined)
         searchItem.value.value = searchVal
     }
@@ -349,20 +447,25 @@ function initData() {
     newMenu[i] = item
   }
   menuList.value = newMenu
-  nextTick(updatePopTop)
+  nextTick(() => {
+    updatePopTop()
+    updateSingleMenuWidth()
+  })
 }
 
 function syncValuesFromModel() {
   if (!menuList.value.length)
     return
 
-  menuList.value.forEach((target, index) => {
+  menuList.value.forEach((target) => {
     if (!target?.prop)
       return
-    if (!props.modelValue || !Object.prototype.hasOwnProperty.call(props.modelValue, target.prop))
+
+    const modelItemValue = getModelMenuItemValue(target)
+    if (!modelItemValue.found)
       return
 
-    const srcValue = props.modelValue[target.prop]
+    const srcValue = modelItemValue.value
     if (isSameValue(target.value, srcValue))
       return
     applyItemValueState(target, deepClone(srcValue))
@@ -514,8 +617,8 @@ function handleItemSort(item: RuntimeMenuItem, index: number) {
 function handleFilterConfirm(callbackData: Record<string, unknown>, filterData: Record<string, unknown>, index: number) {
   const item = menuList.value[index]
   item.isClick = false
-  item.isActived = !isEmptyObject(filterData)
   item.value = filterData
+  item.isActived = computeMenuActived(item)
   closeMenuPopup()
   confirmAndEmit(callbackData)
 }
@@ -682,6 +785,53 @@ onBeforeUnmount(() => {
 
   &-header {
     width: 100%;
+
+    &.is-search-single-menu {
+      box-sizing: border-box;
+      gap: 0;
+      padding: 0 20rpx;
+
+      .da-dropdown-search {
+        width: auto;
+        padding-left: 0;
+        padding-right: 0;
+      }
+
+      .da-dropdown-menu {
+        flex: 0 0 auto;
+        width: auto;
+      }
+
+      .da-dropdown-menu-inner {
+        justify-content: flex-start;
+      }
+
+      .da-dropdown-menu-item {
+        width: auto;
+        padding-right: 0;
+        padding-left: 8rpx;
+      }
+    }
+
+    &.is-search-stacked-menu {
+      .da-dropdown-search {
+        flex: 0 0 auto;
+        width: 100%;
+      }
+
+      .da-dropdown-menu {
+        width: 100%;
+      }
+
+      .da-dropdown-menu-inner {
+        width: 100%;
+        min-width: 100%;
+      }
+
+      .da-dropdown-menu-item {
+        flex-grow: 1;
+      }
+    }
   }
 
   &-menu {

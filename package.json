@@ -72,7 +72,6 @@
     "pinia-plugin-unistorage": "^0.1.2",
     "tslib": "^2.9.1",
     "vue": "^3.5.45",
-    "vue-i18n": "9.1.9",
     "zrender": "^6.1.0"
   },
   "devDependencies": {

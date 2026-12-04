@@ -91,6 +91,7 @@
       <Search
         v-model="item.value"
         v-bind="componentProps"
+        :is-filter-search="true"
         class="search-boxss rounded-12 !bg-[#f5f5f5] !mx-0"
       />
     </view>

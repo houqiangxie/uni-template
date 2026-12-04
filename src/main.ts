@@ -12,7 +12,7 @@ import { createUnistorage } from 'pinia-plugin-unistorage'
 import App from './App.vue'
 import 'uno.css'
 import router from './router'
-import i18n, { setupI18n, switchLocale } from './locale'
+import { setupI18n, switchLocale } from './locale'
 import { DEFAULT_LOCALE } from './locale/types'
 
 // uni-app 要求 createApp 同步返回，语言包在模块加载时尽早开始从静态服务器拉取
@@ -23,7 +23,6 @@ export function createApp() {
   const store = Pinia.createPinia()
   store.use(createUnistorage())
   app.use(store)
-  app.use(i18n)
   app.use(router)
 
   const localeStore = useLocaleStore(store)

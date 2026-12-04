@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import i18n, { isLocaleLoaded, switchLocale } from '@/locale'
+import { isLocaleLoaded, switchLocale, t } from '@/locale'
 import { routeTitleMap } from '@/locale/route-map'
 import { enableI18n } from '@/utils/config'
 import {
@@ -25,7 +25,7 @@ export const useLocaleStore = defineStore('locale', () => {
 
     if (!isLocaleLoaded(newLocale)) {
       uni.showToast({
-        title: i18n.global.t('common.localeLoadFailed'),
+        title: t('common.localeLoadFailed'),
         icon: 'none',
       })
       return
@@ -59,8 +59,8 @@ export const useLocaleStore = defineStore('locale', () => {
       return fallback
     const key = routeTitleMap[route]
     if (key)
-      return i18n.global.t(key)
-    return fallback || i18n.global.t('route.appName')
+      return t(key)
+    return fallback || t('route.appName')
   }
 
   /** 刷新当前页面导航栏标题 */
@@ -69,13 +69,11 @@ export const useLocaleStore = defineStore('locale', () => {
     if (!pages.length)
       return
 
-    const currentPage = pages[pages.length - 1]
-    const route = currentPage.route || ''
     const navbarStore = useNavbarStore()
-
-    const translatedTitle = translateRouteTitle(route, navbarStore.title)
-    if (translatedTitle)
-      navbarStore.setTitle(translatedTitle)
+    // 清掉本页动态缓存后再按 pages.json / i18n 重算，
+    // 避免把翻译结果写入 dynamicTitleMap，导致后续切语言失效
+    navbarStore.clearTitle()
+    navbarStore.setPageConfig()
   }
 
   return {

@@ -1,9 +1,17 @@
 <template>
-  <view class="relative flex items-center search-boxs gap-2">
+  <view class="relative flex items-center search-boxs gap-2" :class="{ isFilterSearch }">
     <slot name="left" />
     <wd-search
-      v-model="keyword" :placeholder="placeholder" hide-cancel placeholder-left
-      custom-class="w-full !p-0 !bg-[#ddeffd] rounded-50 " @blur="blur" @focus="focus" @search="search" @clear="search" @change="change"
+      v-model="keyword"
+      :placeholder="placeholder"
+      hide-cancel
+      placeholder-left
+      custom-class="w-full !p-0 rounded-50 "
+      @blur="blur"
+      @focus="focus"
+      @search="search"
+      @clear="search"
+      @change="change"
     >
       <template #input-suffix>
         <view v-if="showSearchBth" class="search-btn" @click="search">
@@ -36,6 +44,11 @@ const props = defineProps({
     type: String,
     default: '搜索',
   },
+  /** 筛选面板内搜索：灰色主题 */
+  isFilterSearch: {
+    type: Boolean,
+    default: false,
+  },
 })
 const emit = defineEmits(['search', 'change', 'blur', 'focus'])
 const keyword = defineModel()
@@ -57,35 +70,40 @@ const searchBtnText = computed(() => props.searchBthText)
 </script>
 
 <style lang="scss" scoped>
-.search-boxs{
-    --wot-search-input-height: 30px;
-    --wot-search-bg: #e3f5fe;
-    --wot-search-plain-block-bg: #e3f5fe;
-    --wot-search-input-bg: #e3f5fe;
-    --wot-search-input-padding: 0 10px 0 25px;
-    --wot-fs-content: 12px;
-    --wot-search-cancel-color: #999;
-    margin-left: 24rpx;
-    margin-right: 24rpx;
-    .search-btn {
-        width: 60px;
-        height: 24px;
-        background: linear-gradient(151deg, #27B5FF 0%, #1E88E5 100%);
-        border-radius: 100rpx 100rpx 100rpx 100rpx;
-        // position: absolute;
-        // right: 3px;
-        // top: 50%;
-        // transform: translateY(-50%);
-        color: #fff;
-        text-align: center;
-        align-content: center;
-        font-size: 14px;
-        line-height: 24px;
-    }
+.search-boxs {
+  --wot-search-plain-bg: #e3f5fe;
+  --wot-search-plain-block-bg: #e3f5fe;
+  --wot-search-input-height: 30px;
+  --wot-search-bg: #e3f5fe;
+  --wot-search-input-bg: #e3f5fe;
+  --wot-search-input-padding: 0 10px 0 25px;
+  --wot-fs-content: 12px;
+  --wot-search-cancel-color: #999;
+  margin-left: 24rpx;
+  margin-right: 24rpx;
 
-    ::v-deep .wd-search__search-left-icon {
-        left: 4px;
-        font-size: 14px;
-    }
+  &.isFilterSearch {
+    --wot-search-plain-bg: #f5f5f5;
+    --wot-search-plain-block-bg: #f5f5f5;
+    --wot-search-bg: #f5f5f5;
+    --wot-search-input-bg: #f5f5f5;
+  }
+
+  .search-btn {
+    width: 60px;
+    height: 24px;
+    background: linear-gradient(151deg, #27B5FF 0%, #1E88E5 100%);
+    border-radius: 100rpx 100rpx 100rpx 100rpx;
+    color: #fff;
+    text-align: center;
+    align-content: center;
+    font-size: 14px;
+    line-height: 24px;
+  }
+
+  ::v-deep .wd-search__search-left-icon {
+    left: 4px;
+    font-size: 14px;
+  }
 }
 </style>

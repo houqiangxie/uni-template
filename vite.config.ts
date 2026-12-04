@@ -191,13 +191,6 @@ export default defineConfig(async ({ command, mode }) => {
       alias: {
         '@/': `${resolve(__dirname, 'src')}/`,
       },
-      dedupe: [
-        'vue-i18n',
-        '@intlify/core-base',
-        '@intlify/message-compiler',
-        '@intlify/shared',
-        '@intlify/runtime',
-      ],
     },
     plugins: [
       command === 'serve' ? localeRemoteDevPlugin() : null,
@@ -226,7 +219,6 @@ export default defineConfig(async ({ command, mode }) => {
           'vue',
           'uni-app',
           'pinia',
-          'vue-i18n',
           {
             from: '@meng-xi/uni-router',
             imports: ['createRouter', 'useRouter', 'useRoute'],

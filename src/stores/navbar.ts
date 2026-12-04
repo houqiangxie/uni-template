@@ -1,5 +1,5 @@
 import * as pagesjson from "@/pages.json";
-import i18n from '@/locale'
+import { t } from '@/locale'
 import { routeTitleMap } from '@/locale/route-map'
 import { appTitle, enableI18n } from '@/utils/config'
 export const getCurrentRoute = (): string => {
@@ -31,29 +31,29 @@ export const useNavbarStore = defineStore('navbar', () => {
 
     // 更新菜单信息
     const setPageConfig = () => {
-        let t = ''
+        let rawTitle = ''
         const currentRoute: string = getCurrentRoute()
 
         // 1) 优先使用动态设置的标题（如果有的话）
         const dynamicTitle = dynamicTitleMap.get(currentRoute)
         if (dynamicTitle) {
-            t = dynamicTitle
+            rawTitle = dynamicTitle
         }
         else {
             // 2) 回退到 pages.json 静态配置
             if (pagesjson.pages) {
                 pagesjson.pages.forEach((page: Record<string, any>) => {
                     if (page.path === currentRoute) {
-                        t = page.style?.navigationBarTitleText || '';
+                        rawTitle = page.style?.navigationBarTitleText || '';
                         config.value = page
                     }
                 });
             }
-            if (!t && pagesjson.subPackages) {
+            if (!rawTitle && pagesjson.subPackages) {
                 pagesjson.subPackages.forEach((pkg: Record<string, any>) => {
                     pkg.pages.forEach((page: Record<string, any>) => {
                         if (`${pkg.root}/${page.path}` === currentRoute) {
-                            t = page.style?.navigationBarTitleText || '';
+                            rawTitle = page.style?.navigationBarTitleText || '';
                             config.value = page
                         }
                     });
@@ -67,11 +67,11 @@ export const useNavbarStore = defineStore('navbar', () => {
         isTab.value = cfg?.style?.isTab ?? false
 
         // 翻译导航栏标题（未启用多语言时使用 pages.json 中的静态标题）
-        let translatedTitle = t || appTitle
+        let translatedTitle = rawTitle || appTitle
         if (enableI18n && !dynamicTitle) {
             // 动态设置的 title 不再走 i18n 翻译（用户已明确指定）
             const titleKey: string | undefined = routeTitleMap[currentRoute]
-            translatedTitle = titleKey ? i18n.global.t(titleKey) : (t || i18n.global.t('route.appName'))
+            translatedTitle = titleKey ? t(titleKey) : (rawTitle || t('route.appName'))
         }
         title.value = translatedTitle
         if (translatedTitle && !hideNavbar.value)
