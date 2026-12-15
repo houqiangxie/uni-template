@@ -1,6 +1,20 @@
 <script setup lang="ts">
 import type { ScanCodeResult } from '@/composables/useScanCode'
-import type { DetectedQr, PixelData, QrBounds } from '@/utils/qrDecode'
+import type { DetectedQr, PixelData, QrBounds } from '@/pages-shared-heavy/utils/qrDecode'
+import {
+  rejectScan,
+  resolveScan,
+  scanState,
+} from '@/pages-shared-heavy/composables/useScanSession'
+import {
+  calcAspectFitRect,
+  decodeAllQrFromImageData,
+  detectAllQrFromFile,
+  detectAllQrFromPath,
+  isCameraSupported,
+  isDesktopH5,
+  pickImageFileH5,
+} from '@/pages-shared-heavy/utils/qrDecode'
 
 const instance = getCurrentInstance()
 
@@ -697,14 +711,17 @@ watch(
       }
 
       const mode = scanState.options.mode ?? 'both'
-      // 仅相册模式：scanCodeFromImage 已在选图后直接解码，不再自动弹文件选择器
+      // 仅相册模式：优先消费外部传入的文件/路径；否则自动拉起选图（H5 选图已在主包手势内完成）
       if (mode === 'image') {
         await nextTick()
         if (watchGen !== visibleWatchGeneration)
           return
         if (consumePendingAlbum())
           return
-        tipText.value = '请点击下方「相册」选择图片'
+        tipText.value = '请选择图片'
+        // #ifndef H5
+        handleChooseAlbum()
+        // #endif
         return
       }
 

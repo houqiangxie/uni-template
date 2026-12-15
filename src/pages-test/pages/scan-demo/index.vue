@@ -42,7 +42,7 @@ function handleScanImage() {
     <view class="scan-demo__card">
       <view class="scan-demo__title">跨端扫码</view>
       <view class="scan-demo__desc">
-        三端统一 API：相册 / 图片 jsQR 多码点选。H5 / 微信小程序相机为自定义界面（扫描线 + jsQR）；App 等仍走 uni.scanCode 原生页。
+        主包仅跳转分包扫码页并回传结果。相册 / 图片 jsQR 多码点选；H5 / 微信小程序为自定义相机；App 等仍走 uni.scanCode。
       </view>
 
       <wd-button type="primary" block @click="handleScanBoth">

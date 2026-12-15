@@ -23,6 +23,9 @@ function isPublicRoute(name?: string, path?: string): boolean {
     return true
   if (path?.includes('/pages-test/'))
     return true
+  // 扫码工具页：示例未登录也可进入；业务侧仍通过 Promise bridge 取结果
+  if (name === 'pagesSharedHeavyPagesScanIndex' || path?.includes('/pages-shared-heavy/pages/scan'))
+    return true
   if (path === '/pages/index' || path?.startsWith('/pages/login/'))
     return true
   return false

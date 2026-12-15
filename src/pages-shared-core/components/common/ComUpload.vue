@@ -95,11 +95,26 @@ upUrl = baseUrl + upUrl
 // #endif
 
 const userStore = useUserStore()
+const loadingStore = useLoadingStore()
+const activeUploads = new Set()
+const uploadBatchesByPath = new Map()
+let isMounted = true
+const uploadTimeout = 60000
+let anonBatchSeq = 0
 
 const legacyCanvas = reactive({ w: 100, h: 100 })
 const instance = getCurrentInstance()
 const legacyCanvasId = `${COMPRESS_LEGACY_CANVAS_ID}_${instance?.uid ?? Math.random().toString(36).slice(2, 8)}`
 let legacyApi = null
+
+onBeforeUnmount(() => {
+  isMounted = false
+  const pending = activeUploads.size
+  activeUploads.clear()
+  uploadBatchesByPath.clear()
+  for (let i = 0; i < pending; i++)
+    loadingStore.endUpload()
+})
 
 // #ifndef H5
 onMounted(() => {
@@ -118,6 +133,65 @@ onUnmounted(() => {
   legacyApi = null
 })
 // #endif
+
+function getUploadPath(file) {
+  return file.path || file.url || file.__uploadBatchKey || ''
+}
+
+function registerUploadBatch(files) {
+  const batch = { total: files.length, completed: 0, failed: false, notified: false }
+  files.forEach((file, index) => {
+    let path = getUploadPath(file)
+    if (!path) {
+      path = `__anon_${Date.now()}_${anonBatchSeq++}_${index}`
+      file.__uploadBatchKey = path
+    }
+    if (!uploadBatchesByPath.has(path))
+      uploadBatchesByPath.set(path, [])
+    uploadBatchesByPath.get(path).push(batch)
+  })
+}
+
+function takeUploadBatch(file) {
+  const path = getUploadPath(file)
+  const batches = path ? uploadBatchesByPath.get(path) : null
+  if (!batches?.length)
+    return { total: 1, completed: 0, failed: false, notified: false }
+  const batch = batches.shift()
+  if (!batches.length)
+    uploadBatchesByPath.delete(path)
+  return batch
+}
+
+function notifyUploadError(message) {
+  if (uni.$notify?.showNotify) {
+    uni.$notify.showNotify({
+      type: 'danger',
+      message,
+      safeHeight: uni.getSystemInfoSync().statusBarHeight,
+    })
+  }
+  else {
+    uni.showToast({ title: message, icon: 'none' })
+  }
+}
+
+function completeUploadBatch(batch, success) {
+  batch.completed += 1
+  batch.failed = batch.failed || !success
+  if (!isMounted || batch.completed !== batch.total || !batch.failed || batch.notified)
+    return
+  // 单文件业务失败已在 handleSuccess 提示；多文件结束时汇总；网络失败等走 needFallbackNotify
+  if (batch.total > 1) {
+    batch.notified = true
+    notifyUploadError('部分文件上传失败')
+    return
+  }
+  if (batch.needFallbackNotify) {
+    batch.notified = true
+    notifyUploadError('文件上传失败')
+  }
+}
 
 const acceptTypes = computed(() => {
   return props.accept === 'image' ? ['jpg', 'jpeg', 'png', 'heif', 'heic', 'jfif'] : []
@@ -187,19 +261,46 @@ function beforeUpload({ files }) {
     cropperShow.value = true
     return false
   }
+  registerUploadBatch(files)
   return true
 }
 
 async function customUpload(file, formData, options) {
-  let compressed = null
-  if (props.accept === 'image') {
-    compressed = await compressSingle(file, {
-      ...(props.compress ? { quality: 20, targetKB: 100, qualityMin: 0.2 } : { quality: 40, targetKB: 300 }),
-      canvasComponent: instance?.proxy,
-    })
+  const batch = takeUploadBatch(file)
+  const uploadId = {}
+  activeUploads.add(uploadId)
+  loadingStore.beginUpload()
+
+  const finishUpload = () => {
+    if (!activeUploads.delete(uploadId))
+      return
+    loadingStore.endUpload()
   }
+
+  let compressed = null
+  try {
+    if (props.accept === 'image') {
+      compressed = await compressSingle(file, {
+        ...(props.compress ? { quality: 20, targetKB: 100, qualityMin: 0.2 } : { quality: 40, targetKB: 300 }),
+        canvasComponent: instance?.proxy,
+      })
+    }
+  }
+  catch (error) {
+    try {
+      options?.onError({ errMsg: error?.errMsg || error?.message || '文件处理失败' }, file, formData)
+    }
+    finally {
+      finishUpload()
+      if (batch.total === 1)
+        batch.needFallbackNotify = true
+      completeUploadBatch(batch, false)
+    }
+    return
+  }
+
   // H5 压缩后有 File 对象时传 file，小程序/APP 传 filePath（uni.uploadFile 官方支持）
-  // 注意：小程序无 File 全局对象，不能直接 instanceof File
+  // 注意：小程序有 File 全局对象，不能直接 instanceof File
   const fileObj = compressed?.file || file.file
   const useFileObj = typeof File !== 'undefined' && fileObj instanceof File
   const uploadConfig = {
@@ -214,63 +315,91 @@ async function customUpload(file, formData, options) {
     },
     ...(useFileObj ? { file: fileObj } : { filePath: compressed?.url || file.url || file.path }),
   }
-  const handleSuccess = (res) => {
-    // res 结构：{ statusCode, data }
-    let response
-    try {
-      response = typeof res.data === 'string' ? JSON.parse(res.data) : (res.data || {})
-    }
-    catch (e) {
-      response = { data: null, code: res.statusCode }
-    }
-    const { data, code } = response || {}
-    if (res.statusCode === 200 && code === 200) {
-      // 设置上传成功
-      file.fileId = data.id
-      file.name = data.fileName
-      file.fileName = data.fileName
-      file.filePath = data.id
-      if (props.cropper) {
-        previewList.value.push(file)
-        const value = props.limit == 1 ? previewList.value[0] : previewList.value
-        emit('update:modelValue', value)
-        emit('change', value)
+
+  return new Promise((resolve) => {
+    let completed = false
+    const complete = (success) => {
+      if (completed)
         return
-      }
-      options?.onSuccess(data, file, formData)
+      completed = true
+      finishUpload()
+      completeUploadBatch(batch, success)
+      resolve()
     }
-    else {
-      const message = code == 401 ? '登录已过期,请重新登录' : response?.message || '上传失败'
-      if (uni.$notify?.showNotify) {
-        uni.$notify.showNotify({
-          type: 'danger',
-          message,
-          safeHeight: uni.getSystemInfoSync().statusBarHeight,
-        })
+
+    const handleSuccess = (res) => {
+      if (completed)
+        return
+      let success = false
+      try {
+        // res 结构：{ statusCode, data }
+        let response
+        try {
+          response = typeof res.data === 'string' ? JSON.parse(res.data) : (res.data || {})
+        }
+        catch (e) {
+          response = { data: null, code: res.statusCode, message: '上传失败，服务器返回数据格式错误' }
+        }
+        const { data, code } = response || {}
+        if (res.statusCode === 200 && code === 200 && data?.id) {
+          success = true
+          file.fileId = data.id
+          file.name = data.fileName
+          file.fileName = data.fileName
+          file.filePath = data.id
+          if (props.cropper) {
+            previewList.value.push(file)
+            const value = props.limit == 1 ? previewList.value[0] : previewList.value
+            emit('update:modelValue', value)
+            emit('change', value)
+            return
+          }
+          options?.onSuccess(data, file, formData)
+        }
+        else {
+          const message = code == 401 ? '登录已过期,请重新登录' : response?.message || '上传失败'
+          notifyUploadError(message)
+          // 单文件已提示，避免 batch 再弹一次
+          if (batch.total === 1)
+            batch.notified = true
+          options?.onError({ ...res, errMsg: res.errMsg || '' }, file, formData)
+          if (code === 401)
+            router.replace('/pages/login/index')
+        }
       }
-      else {
-        uni.showToast({ title: message, icon: 'none' })
+      finally {
+        complete(success)
       }
-      // 设置上传失败
-      options?.onError({ ...res, errMsg: res.errMsg || '' }, file, formData)
-      if (code === 401)
-        router.replace('/pages/login/index')
     }
-  }
 
-  const handleFail = (err) => {
-    options?.onError(err, file, formData)
-  }
+    const handleFail = (err) => {
+      if (completed)
+        return
+      try {
+        options?.onError(err, file, formData)
+      }
+      finally {
+        if (batch.total === 1)
+          batch.needFallbackNotify = true
+        complete(false)
+      }
+    }
 
-  const uploadTask = uni.uploadFile({
-    ...uploadConfig,
-    success(res) { handleSuccess(res) },
-    fail(err) { handleFail(err) },
-  })
+    try {
+      const uploadTask = uni.uploadFile({
+        ...uploadConfig,
+        success: handleSuccess,
+        fail: handleFail,
+        timeout: uploadTimeout,
+      })
 
-  // 设置当前文件加载的百分比
-  uploadTask && uploadTask.onProgressUpdate && uploadTask.onProgressUpdate((res) => {
-    options?.onProgress?.(res, file)
+      uploadTask && uploadTask.onProgressUpdate && uploadTask.onProgressUpdate((res) => {
+        options?.onProgress?.(res, file)
+      })
+    }
+    catch (error) {
+      handleFail({ errMsg: error?.errMsg || error?.message || '上传失败' })
+    }
   })
 }
 

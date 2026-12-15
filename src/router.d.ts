@@ -7,6 +7,7 @@ declare module '@meng-xi/uni-router' {
     pagesLoginIndex: { path: '/pages/login/index'; meta: {} }
     pagesSharedCorePagesPlaceholder: { path: '/pages-shared-core/pages/placeholder'; meta: {} }
     pagesSharedHeavyPagesPlaceholder: { path: '/pages-shared-heavy/pages/placeholder'; meta: {} }
+    pagesSharedHeavyPagesScanIndex: { path: '/pages-shared-heavy/pages/scan/index'; meta: {} }
     /** 图表示例 */
     pagesTestPagesChartDemoIndex: { path: '/pages-test/pages/chart-demo/index'; meta: { title: string } }
     /** 大文件上传 */

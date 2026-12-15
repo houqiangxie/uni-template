@@ -1,21 +1,18 @@
 /**
- * 跨端扫码 composable
- * - 统一 API：scanCode / scanCodeFromImage / decodeQrImage
- * - 相册 / 图片多码：jsQR + ComScanCode 点选
- * - 相机：H5 / 微信小程序 `<camera>` + jsQR；App 等 uni.scanCode
+ * 主包扫码入口：跳转分包页，经 globalThis 会话桥回传结果。
+ * （interceptUniApi 会丢弃 navigateTo 的 events，故不用 eventChannel）
  */
 
-import type { DetectedQr } from '@/utils/qrDecode'
+import router from '@/router'
 
 export type ScanType = 'barCode' | 'qrCode' | 'datamatrix' | 'pdf417'
 export type ScanMode = 'camera' | 'image' | 'both'
 
 export interface ScanCodeOptions {
   mode?: ScanMode
-  /** 兼容旧参数：true 等价于 mode: 'camera' */
+  /** @deprecated 等价于 mode: 'camera' */
   onlyFromCamera?: boolean
   scanType?: ScanType[]
-  /** 仅相机模式下是否严格禁用相册（默认 false） */
   strictCameraOnly?: boolean
 }
 
@@ -26,199 +23,213 @@ export interface ScanCodeResult {
   path?: string
 }
 
-export interface ScanMultiPickState {
-  imageUrl: string
-  codes: DetectedQr[]
-  imageWidth: number
-  imageHeight: number
+export interface ScanStartPayload {
+  options: ScanCodeOptions
+  path?: string
+  file?: File
 }
 
-type DetectResult = Awaited<ReturnType<typeof detectAllQrFromPath>>
+const SCAN_PAGE = '/pages-shared-heavy/pages/scan/index'
+const BRIDGE_KEY = '__uni_template_scan_bridge__'
+/** push 成功后若长时间未进入扫码页，视为打开失败并复位 bridge */
+const OPEN_WATCHDOG_MS = 8000
 
-/** 扫码弹层状态，供 ComScanCode 消费 */
-export const scanState = reactive({
-  visible: false,
-  options: {} as ScanCodeOptions,
-  multiPick: null as ScanMultiPickState | null,
-  pendingAlbumFile: null as File | null,
-  pendingAlbumPath: null as string | null,
-})
+type ScanBridge = {
+  scanning: boolean
+  resolve: ((r: ScanCodeResult) => void) | null
+  reject: ((e: Error) => void) | null
+  payload: ScanStartPayload | null
+  watchdogTimer: ReturnType<typeof setTimeout> | null
+}
 
-/** @deprecated 使用 scanState */
-export const h5ScanState = scanState
+function getBridge(): ScanBridge {
+  const g = globalThis as typeof globalThis & { [BRIDGE_KEY]?: ScanBridge }
+  return (g[BRIDGE_KEY] ??= {
+    scanning: false,
+    resolve: null,
+    reject: null,
+    payload: null,
+    watchdogTimer: null,
+  })
+}
 
-let pendingResolve: ((value: ScanCodeResult) => void) | null = null
-let pendingReject: ((reason: Error) => void) | null = null
+function clearWatchdog() {
+  const bridge = getBridge()
+  if (bridge.watchdogTimer) {
+    clearTimeout(bridge.watchdogTimer)
+    bridge.watchdogTimer = null
+  }
+}
+
+function resetBridge() {
+  clearWatchdog()
+  Object.assign(getBridge(), {
+    scanning: false,
+    resolve: null,
+    reject: null,
+    payload: null,
+    watchdogTimer: null,
+  })
+}
+
+function isOnScanPage() {
+  try {
+    const pages = getCurrentPages()
+    return pages.some((page) => {
+      const route = (page as { route?: string }).route || ''
+      return route.includes('pages-shared-heavy/pages/scan')
+    })
+  }
+  catch {
+    return false
+  }
+}
+
+function armOpenWatchdog() {
+  const bridge = getBridge()
+  clearWatchdog()
+  bridge.watchdogTimer = setTimeout(() => {
+    bridge.watchdogTimer = null
+    if (!bridge.scanning)
+      return
+    if (isOnScanPage())
+      return
+    rejectScanBridge('打开扫码页超时')
+  }, OPEN_WATCHDOG_MS)
+}
 
 function normalizeOptions(options: ScanCodeOptions = {}): ScanCodeOptions {
   if (options.onlyFromCamera)
     return { ...options, mode: 'camera' }
-  if (!options.mode)
-    return { ...options, mode: 'both' }
-  return options
+  return { mode: 'both', ...options }
 }
 
-function clearPendingAlbum() {
-  scanState.pendingAlbumFile = null
-  scanState.pendingAlbumPath = null
-}
-
-function clearPending() {
-  pendingResolve = null
-  pendingReject = null
-}
-
-function teardownScan(result?: ScanCodeResult, error?: Error) {
-  scanState.visible = false
-  scanState.multiPick = null
-  clearPendingAlbum()
-  if (result)
-    pendingResolve?.(result)
-  else if (error)
-    pendingReject?.(error)
-  clearPending()
-}
-
-export function resolveScan(result: ScanCodeResult) {
-  teardownScan(result)
-}
-
-/** @deprecated 使用 resolveScan */
-export const resolveH5Scan = resolveScan
-
-export function rejectScan(error: Error) {
-  teardownScan(undefined, error)
-}
-
-/** @deprecated 使用 rejectScan */
-export const rejectH5Scan = rejectScan
-
-export function resetScan() {
-  teardownScan()
-}
-
-/** @deprecated 使用 resetScan */
-export const resetH5Scan = resetScan
-
-function ensureScanIdle() {
-  if (pendingResolve && !scanState.visible)
-    clearPending()
-  if (pendingResolve)
-    throw new Error('扫码进行中，请稍后再试')
-}
-
-function beginScan(run: () => void): Promise<ScanCodeResult> {
-  ensureScanIdle()
-  return new Promise((resolve, reject) => {
-    pendingResolve = resolve
-    pendingReject = reject
-    run()
-  })
-}
-
-function toMultiPick(detected: DetectResult): ScanMultiPickState {
-  return {
-    imageUrl: detected.path,
-    codes: detected.codes,
-    imageWidth: detected.imageWidth,
-    imageHeight: detected.imageHeight,
-  }
-}
-
-function toScanResult(detected: DetectResult): ScanCodeResult {
-  const code = detected.codes[0]
-  return { result: code.result, scanType: code.scanType, path: detected.path }
-}
-
-/** 相册选图解码：单码直接返回，多码打开点选层 */
-function finishAlbumDetect(detected: DetectResult, options: ScanCodeOptions) {
-  scanState.options = { ...options, mode: 'image' }
-  scanState.multiPick = null
-  clearPendingAlbum()
-
-  if (!detected.codes.length) {
-    rejectScan(new Error('未识别到二维码'))
-    return
-  }
-  if (detected.codes.length === 1) {
-    resolveScan(toScanResult(detected))
-    return
-  }
-  scanState.multiPick = toMultiPick(detected)
-  // 延后打开弹层，确保 multiPick 已写入，避免 visible watch 误判为需再次选图
-  void nextTick(() => {
-    scanState.visible = true
-  })
-}
-
-function runAlbumDetect(task: Promise<DetectResult>, options: ScanCodeOptions) {
-  uni.showLoading({ title: '正在识别...', mask: true })
-  task
-    .then(detected => finishAlbumDetect(detected, options))
-    .catch((err) => {
-      rejectScan(err instanceof Error ? err : new Error('图片识别失败'))
-    })
-    .finally(() => uni.hideLoading())
-}
-
-/** 从相册识别二维码（三端一致：jsQR + 多码点选） */
-export function scanCodeFromImage(options: Pick<ScanCodeOptions, 'scanType'> = {}): Promise<ScanCodeResult> {
-  const normalized = { scanType: options.scanType }
-
-  return beginScan(() => {
-    // #ifdef H5
-    pickImageFileH5().then((file) => {
-      if (!file) {
-        rejectScan(new Error('用户取消选图'))
+/** H5 须同步拉起选图以保留用户手势 */
+function pickImageFile(): Promise<File | null> {
+  // #ifdef H5
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.hidden = true
+    let settled = false
+    const done = (file: File | null) => {
+      if (settled)
         return
-      }
-      runAlbumDetect(detectAllQrFromFile(file), normalized)
-    })
-    // #endif
+      settled = true
+      window.removeEventListener('focus', onWindowFocus)
+      input.removeEventListener('cancel', onCancel)
+      input.remove()
+      resolve(file)
+    }
+    const onCancel = () => done(null)
+    const onWindowFocus = () => {
+      // 取消选图时多数浏览器不触发 change，借 focus 兜底
+      setTimeout(() => {
+        if (!settled)
+          done(input.files?.[0] ?? null)
+      }, 300)
+    }
+    input.onchange = () => {
+      if (input.files?.[0])
+        return done(input.files[0])
+      // 部分浏览器 change 时 files 尚未就绪
+      setTimeout(() => done(input.files?.[0] ?? null), 100)
+    }
+    input.addEventListener('cancel', onCancel)
+    document.body.appendChild(input)
+    input.click()
+    // 延后挂 focus，避免弹窗打开瞬间误触发取消
+    setTimeout(() => {
+      if (!settled)
+        window.addEventListener('focus', onWindowFocus)
+    }, 400)
+  })
+  // #endif
+  // #ifndef H5
+  return Promise.resolve(null)
+  // #endif
+}
 
-    // #ifndef H5
-    uni.chooseImage({
-      count: 1,
-      sourceType: ['album'],
-      success: (res) => {
-        const path = res.tempFilePaths[0]
-        if (!path) {
-          rejectScan(new Error('未选择图片'))
-          return
-        }
-        runAlbumDetect(detectAllQrFromPath(path), normalized)
-      },
-      fail: () => rejectScan(new Error('用户取消选图')),
+export function takeScanStartPayload(): ScanStartPayload | null {
+  const bridge = getBridge()
+  const payload = bridge.payload
+  bridge.payload = null
+  clearWatchdog()
+  return payload
+}
+
+export function resolveScanBridge(result: ScanCodeResult): boolean {
+  const { resolve } = getBridge()
+  if (!resolve)
+    return false
+  resetBridge()
+  resolve(result)
+  return true
+}
+
+export function rejectScanBridge(message = '扫码失败'): boolean {
+  const { reject } = getBridge()
+  if (!reject)
+    return false
+  resetBridge()
+  reject(new Error(message))
+  return true
+}
+
+function openScanPage(payload: ScanStartPayload): Promise<ScanCodeResult> {
+  const bridge = getBridge()
+  // 残留 scanning 且已不在扫码页时先复位，避免永久卡死
+  if (bridge.scanning && !bridge.resolve && !isOnScanPage())
+    resetBridge()
+  if (bridge.scanning)
+    return Promise.reject(new Error('扫码进行中，请稍后再试'))
+
+  bridge.scanning = true
+  bridge.payload = payload
+  armOpenWatchdog()
+
+  return new Promise((resolve, reject) => {
+    bridge.resolve = resolve
+    bridge.reject = reject
+    void router.push({
+      path: SCAN_PAGE,
+      query: { mode: payload.options.mode || 'both' },
+    }).catch((err: unknown) => {
+      const msg = err instanceof Error
+        ? err.message
+        : (err as { message?: string })?.message || '打开扫码页失败'
+      rejectScanBridge(msg)
     })
-    // #endif
   })
 }
 
-/** 识别已有图片路径中的二维码，多码时打开点选弹层 */
-export async function decodeQrImage(path: string): Promise<ScanCodeResult> {
-  const detected = await detectAllQrFromPath(path)
-  if (!detected.codes.length)
-    throw new Error('未识别到二维码')
-  if (detected.codes.length === 1)
-    return toScanResult(detected)
+export async function scanCodeFromImage(
+  options: Pick<ScanCodeOptions, 'scanType'> = {},
+): Promise<ScanCodeResult> {
+  const scanOptions: ScanCodeOptions = { mode: 'image', scanType: options.scanType }
 
-  return beginScan(() => {
-    scanState.multiPick = toMultiPick(detected)
-    scanState.visible = true
-  })
+  // #ifdef H5
+  const file = await pickImageFile()
+  if (!file)
+    throw new Error('用户取消选图')
+  return openScanPage({ options: scanOptions, file })
+  // #endif
+
+  // #ifndef H5
+  return openScanPage({ options: scanOptions })
+  // #endif
 }
 
-/** 统一扫码入口 */
+export function decodeQrImage(path: string): Promise<ScanCodeResult> {
+  if (!path)
+    return Promise.reject(new Error('图片路径为空'))
+  return openScanPage({ options: { mode: 'image' }, path })
+}
+
 export function scanCode(options: ScanCodeOptions = {}): Promise<ScanCodeResult> {
   const normalized = normalizeOptions(options)
-
   if (normalized.mode === 'image')
     return scanCodeFromImage({ scanType: normalized.scanType })
-
-  return beginScan(() => {
-    scanState.options = normalized
-    scanState.multiPick = null
-    clearPendingAlbum()
-    scanState.visible = true
-  })
+  return openScanPage({ options: normalized })
 }

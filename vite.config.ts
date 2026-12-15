@@ -156,7 +156,7 @@ export default defineConfig(async ({ command, mode }) => {
       dts: false,
       includeSubPackages: true,
       outputFormat: 'ts',
-      exportTypes: true,
+      exportTypes: false,
       metaMapping: { navigationBarTitleText: 'title', requireAuth: 'requireAuth' },
     },
     verbose: false,
@@ -228,7 +228,9 @@ export default defineConfig(async ({ command, mode }) => {
         dirs: [
           './src/**/composables',
           './src/**/service',
-          './src/**/utils',
+          // 不扫 pages-shared-heavy/utils，避免 jsQR 等重模块被主包误 AutoImport
+          './src/utils',
+          './src/pages-shared-core/utils',
           './src/**/enum',
           './src/**/stores',
         ],
@@ -242,7 +244,6 @@ export default defineConfig(async ({ command, mode }) => {
        */
       Components({
         dts: 'src/components.d.ts',
-        // 主包组件放后面，同名时覆盖分包（如 ComScanCode / ComChunkUpload 必须在主包）
         dirs: [
           './src/pages-shared-core/components',
           './src/pages-shared-heavy/components',

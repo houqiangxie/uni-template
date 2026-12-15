@@ -19,13 +19,12 @@
         <KuRootView />
       </view>
     </view>
-    <ComScanCode v-if="scanState.visible" />
     <wd-toast />
     <wd-notify />
     <wd-dialog />
     <wd-root-portal>
       <view
-        v-if="loadingStore.loading"
+        v-if="loadingStore.loading || loadingStore.uploadLoading"
         class="absolute top-0 left-0 right-0 bottom-0 flex items-center justify-center"
         :class="{ 'bottom-15': navbarStore.isTab }"
       >

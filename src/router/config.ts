@@ -1,10 +1,8 @@
-import type { RouteConfig } from '@meng-xi/uni-router'
-
 /**
  * 路由配置列表
  * @description 由 pages.json 自动生成
  */
-export const routes: RouteConfig[] = [
+export const routes = [
 	{
 		path: '/pages/index',
 		name: 'pagesIndex',
@@ -22,6 +20,11 @@ export const routes: RouteConfig[] = [
 	{
 		path: '/pages-shared-heavy/pages/placeholder',
 		name: 'pagesSharedHeavyPagesPlaceholder'
+	},
+	{
+		path: '/pages-shared-heavy/pages/scan/index',
+		name: 'pagesSharedHeavyPagesScanIndex',
+		meta: { title: '扫码', hideNavbar: true }
 	},
 	{
 		path: '/pages-test/pages/chart-demo/index',

@@ -1,9 +1,19 @@
 <template>
-  <view class="da-dropdown" :class="{ 'is-fixed': fixedTop, 'has-search': hasSearch }" :style="dropdownStyle">
+  <view
+    class="da-dropdown"
+    :class="{
+      'is-fixed': fixedTop,
+      'has-search': hasSearch,
+      'is-search-only': isSearchOnly,
+      'is-search-stacked': isStackedSearchMenu,
+    }"
+    :style="dropdownStyle"
+  >
     <view
       :class="[
         `da-dropdown-header flex justify-between gap-2 ${hasSearch && visibleMenuItems.length <= 1 ? '' : 'flex-col'}`,
         {
+          'is-search-only': isSearchOnly,
           'is-search-single-menu': isSingleMenuWithSearch,
           'is-search-stacked-menu': isStackedSearchMenu,
         },
@@ -18,18 +28,31 @@
           @change="handleSearch"
         />
       </view>
-      <!-- 菜单（项多时可横向滚动） -->
+      <!-- 菜单：scrollable=auto 时超出滚动、否则均分铺满；仅搜索时不渲染 -->
       <scroll-view
+        v-if="visibleMenuItems.length"
         class="da-dropdown-menu"
         :style="menuScrollStyle"
-        scroll-x
+        :scroll-x="isMenuScrollable"
         enable-flex
         :show-scrollbar="false"
       >
-        <view class="da-dropdown-menu-inner">
+        <view
+          class="da-dropdown-menu-inner"
+          :class="{
+            'is-scroll': isMenuScrollable && !isSingleMenuWithSearch,
+            'is-spread': !isMenuScrollable && !isSingleMenuWithSearch,
+          }"
+          :style="menuInnerStyle"
+        >
           <template v-for="(item, index) in menuList" :key="item.prop || index">
             <view
-              v-if="!item.hidden" class="da-dropdown-menu-item" :class="{ 'is-hidden': item.isHidden }"
+              v-if="!item.hidden"
+              class="da-dropdown-menu-item"
+              :class="{
+                'is-hidden': item.isHidden,
+                'is-spread': !isMenuScrollable && !isSingleMenuWithSearch,
+              }"
               @click="handleMenuClick(index, item)"
             >
               <text class="da-dropdown-menu-item--text" :class="item.isActived ? 'is-actived' : ''">
@@ -145,6 +168,13 @@ const props = withDefaults(defineProps<{
   fixedTop?: boolean
   fixedTopValue?: number
   duration?: number | string
+  /**
+   * 菜单栏横向策略：
+   * - auto（默认）：内容超出则滚动，否则均分铺满
+   * - true：始终可横向滚动
+   * - false：始终均分铺满（不滚动）
+   */
+  scrollable?: boolean | 'auto'
 }>(), {
   dropdownMenu: () => [],
   modelValue: () => ({}),
@@ -155,6 +185,7 @@ const props = withDefaults(defineProps<{
   fixedTop: false,
   fixedTopValue: 0,
   duration: 300,
+  scrollable: 'auto',
 })
 
 const emit = defineEmits<{
@@ -182,9 +213,20 @@ const hasSearch = ref(false)
 const searchItem = ref<RuntimeMenuItem | null>(null)
 const searchComponentProps = computed(() => searchItem.value?.componentProps || searchItem.value?.componentProp || {})
 const visibleMenuItems = computed(() => menuList.value.filter(item => !item.hidden && item.type !== 'search'))
+const isSearchOnly = computed(() => hasSearch.value && visibleMenuItems.value.length === 0)
 const isSingleMenuWithSearch = computed(() => hasSearch.value && visibleMenuItems.value.length === 1)
 const isStackedSearchMenu = computed(() => hasSearch.value && visibleMenuItems.value.length > 1)
 const singleMenuWidth = ref<number | null>(null)
+const menuInnerWidth = ref<number | null>(null)
+/** auto 模式下是否判定为内容溢出；初始按铺满，测量时再切自然宽，减少首屏闪烁 */
+const menuOverflow = ref(false)
+const isMenuScrollable = computed(() => {
+  if (props.scrollable === true)
+    return true
+  if (props.scrollable === false)
+    return false
+  return menuOverflow.value
+})
 const menuScrollStyle = computed(() => {
   if (isSingleMenuWithSearch.value) {
     return {
@@ -201,8 +243,14 @@ const menuScrollStyle = computed(() => {
   }
   return {}
 })
+const menuInnerStyle = computed(() => {
+  if (isSingleMenuWithSearch.value || !isMenuScrollable.value || menuInnerWidth.value == null)
+    return {}
+  return { width: `${menuInnerWidth.value}px` }
+})
 const popTop = ref(90)
 let closeTimer: ReturnType<typeof setTimeout> | null = null
+let menuLayoutToken = 0
 
 const currentMenuItem = computed(() => {
   if (currentIndex.value < 0)
@@ -226,11 +274,21 @@ const dropdownStyle = computed(() => `
 
 const MENU_PATCH_KEYS = ['title', 'hidden', 'placeholder', 'resetText', 'confirmText', 'showQuick', 'showAll', 'showIcon', 'showLabel', 'field'] as const
 
+function scheduleLayoutUpdate() {
+  nextTick(() => {
+    updatePopTop()
+    updateSingleMenuWidth()
+    updateMenuScrollMode()
+  })
+}
+
 async function updatePopTop() {
   if (props.fixedTop)
     return
   try {
-    const rect = await getRect('.da-dropdown-menu', false, instance?.proxy)
+    // 仅搜索时无菜单节点，改量 header；有菜单时以菜单底边为准
+    const selector = isSearchOnly.value ? '.da-dropdown-header' : '.da-dropdown-menu'
+    const rect = await getRect(selector, false, instance?.proxy)
     popTop.value = ((rect?.top ?? 0) + (rect?.height ?? 0)) || 90
   }
   catch {
@@ -253,6 +311,69 @@ async function updateSingleMenuWidth() {
   }
   catch (error) {
     console.error('计算下拉菜单宽度失败', error)
+  }
+}
+
+async function measureMenuContentWidth() {
+  const itemRects = await getRect('.da-dropdown-menu-item', true, instance?.proxy)
+  return Math.ceil(itemRects.reduce((sum, rect) => sum + (rect.width || 0), 0))
+}
+
+async function updateMenuScrollMode() {
+  const token = ++menuLayoutToken
+  if (!visibleMenuItems.value.length || isSingleMenuWithSearch.value) {
+    menuOverflow.value = false
+    menuInnerWidth.value = null
+    return
+  }
+
+  // 强制铺满
+  if (props.scrollable === false) {
+    menuOverflow.value = false
+    menuInnerWidth.value = null
+    return
+  }
+
+  try {
+    // 先按自然宽度布局再测量，避免 spread 的 flex-grow 把项撑满导致永远判不出溢出
+    const needNaturalPass = !isMenuScrollable.value
+    if (needNaturalPass) {
+      menuOverflow.value = true
+      menuInnerWidth.value = null
+      await nextTick()
+      if (token !== menuLayoutToken)
+        return
+    }
+
+    const total = await measureMenuContentWidth()
+    if (token !== menuLayoutToken)
+      return
+
+    // 强制滚动
+    if (props.scrollable === true) {
+      menuOverflow.value = true
+      menuInnerWidth.value = total > 0 ? total : null
+      return
+    }
+
+    // auto：对比容器宽度
+    const menuRect = await getRect('.da-dropdown-menu', false, instance?.proxy)
+    if (token !== menuLayoutToken)
+      return
+    const menuWidth = menuRect?.width ?? 0
+    const overflow = total > 0 && menuWidth > 0 && total > menuWidth + 1
+    menuOverflow.value = overflow
+    menuInnerWidth.value = overflow ? total : null
+  }
+  catch (error) {
+    console.error('计算菜单横向布局失败', error)
+    if (token !== menuLayoutToken)
+      return
+    // 测量失败时：auto 偏向铺满，true 已在上方分支处理
+    if (props.scrollable !== true) {
+      menuOverflow.value = false
+      menuInnerWidth.value = null
+    }
   }
 }
 
@@ -386,10 +507,7 @@ function syncMenuConfig() {
     }
   }
 
-  nextTick(() => {
-    updatePopTop()
-    updateSingleMenuWidth()
-  })
+  scheduleLayoutUpdate()
 }
 
 function initData() {
@@ -447,16 +565,14 @@ function initData() {
     newMenu[i] = item
   }
   menuList.value = newMenu
-  nextTick(() => {
-    updatePopTop()
-    updateSingleMenuWidth()
-  })
+  scheduleLayoutUpdate()
 }
 
 function syncValuesFromModel() {
   if (!menuList.value.length)
     return
 
+  let changed = false
   menuList.value.forEach((target) => {
     if (!target?.prop)
       return
@@ -469,11 +585,15 @@ function syncValuesFromModel() {
     if (isSameValue(target.value, srcValue))
       return
     applyItemValueState(target, deepClone(srcValue))
+    changed = true
   })
 
   if (searchItem.value?.prop && props.modelValue
     && Object.prototype.hasOwnProperty.call(props.modelValue, searchItem.value.prop))
     searchItem.value.value = props.modelValue[searchItem.value.prop]
+
+  if (changed)
+    scheduleLayoutUpdate()
 }
 
 async function openMenuItemPopup(index: number) {
@@ -567,6 +687,7 @@ function handleCellSelect(callbackData: Record<string, unknown>, cellItem: { val
   updateMenuDisplayLabel(item)
   closeMenuPopup()
   confirmAndEmit(callbackData)
+  scheduleLayoutUpdate()
 }
 
 function handleItemClick(item: RuntimeMenuItem, index: number) {
@@ -665,6 +786,7 @@ function handleFieldConfirm(callbackData: Record<string, unknown>, fieldValue: u
   updateMenuDisplayLabel(item)
   closeMenuPopup()
   confirmAndEmit(callbackData)
+  scheduleLayoutUpdate()
 }
 
 function handleFieldCancel() {
@@ -700,6 +822,8 @@ watch(
     syncValuesFromModel()
   },
 )
+
+watch(() => props.scrollable, () => scheduleLayoutUpdate())
 
 onMounted(() => {
   initData()
@@ -786,13 +910,30 @@ onBeforeUnmount(() => {
   &-header {
     width: 100%;
 
+    /* 仅搜索：搜索框横向铺满 */
+    &.is-search-only {
+      gap: 0;
+
+      .da-dropdown-search {
+        flex: 1 1 auto;
+        width: 100%;
+        min-width: 100%;
+
+        :deep(.wd-search__block) {
+          margin-right: 0;
+        }
+      }
+    }
+
     &.is-search-single-menu {
       box-sizing: border-box;
       gap: 0;
       padding: 0 20rpx;
 
       .da-dropdown-search {
+        flex: 1 1 auto;
         width: auto;
+        min-width: 0;
         padding-left: 0;
         padding-right: 0;
       }
@@ -822,15 +963,6 @@ onBeforeUnmount(() => {
       .da-dropdown-menu {
         width: 100%;
       }
-
-      .da-dropdown-menu-inner {
-        width: 100%;
-        min-width: 100%;
-      }
-
-      .da-dropdown-menu-item {
-        flex-grow: 1;
-      }
     }
   }
 
@@ -844,9 +976,21 @@ onBeforeUnmount(() => {
     &-inner {
       display: inline-flex;
       flex-direction: row;
+      flex-wrap: nowrap;
       align-items: center;
       height: 100%;
+      // 仅用 min-width 撑满；勿设 width:100%，否则内容无法超出，横向滚动失效
       min-width: 100%;
+
+      // 可滚动：宽度由内容决定（可配合内联 width）
+      &.is-scroll {
+        width: auto;
+      }
+
+      // 铺满：锁死容器宽，配合 item flex-grow 均分
+      &.is-spread {
+        width: 100%;
+      }
     }
 
     &-item {
@@ -860,6 +1004,10 @@ onBeforeUnmount(() => {
 
       &.is-hidden {
         display: none;
+      }
+
+      &.is-spread {
+        flex-grow: 1;
       }
 
       &--text {
@@ -1006,7 +1154,8 @@ onBeforeUnmount(() => {
     }
   }
 
-  &.has-search {
+  /* 搜索 + 多菜单纵向堆叠时，内容区下移两行高度 */
+  &.is-search-stacked {
     .da-dropdown {
       &-content {
         top: calc(var(--dropdown-menu-height) + var(--dropdown-menu-height));
@@ -1024,6 +1173,7 @@ onBeforeUnmount(() => {
         top: calc(var(--window-top, 0px) + var(--dropdown-fixed-top, 0px));
         right: 0;
         left: 0;
+        width: 100%;
         max-width: 1190px;
         margin: auto;
       }
@@ -1053,7 +1203,8 @@ onBeforeUnmount(() => {
       }
     }
 
-    &.has-search {
+    /* 搜索 + 多菜单纵向堆叠：菜单下移一行，内容/占位按两行计算 */
+    &.is-search-stacked {
       .da-dropdown {
         &-menu {
           top: calc(var(--window-top, 0px) + var(--dropdown-fixed-top, 0px) + var(--dropdown-menu-height, 0px));

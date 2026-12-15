@@ -79,6 +79,7 @@ export default {
     uploadCenterDemo: '上传中心',
     comSelectDemo: 'ComSelect 本地分页',
     scanDemo: '扫码示例',
+    scan: '扫码',
     chartDemo: '图表示例',
     daDropdownDemo: 'Dropdown 示例',
   },

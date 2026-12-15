@@ -687,7 +687,7 @@ export function detectAllQrFromFile(file: File): Promise<ImageQrDetectResult & {
   })
 }
 
-/** @deprecated 使用 pickImageFileH5 + ComScanCode 解码流程 */
+/** @deprecated 使用分包扫码页 + ComScanCode 解码流程 */
 export async function pickAndDetectAllQrH5(): Promise<ImageQrDetectResult & { path: string }> {
   const file = await pickImageFileH5()
   if (!file)

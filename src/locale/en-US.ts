@@ -79,6 +79,7 @@ export default {
     uploadCenterDemo: 'Upload Center',
     comSelectDemo: 'ComSelect Local Pagination',
     scanDemo: 'Scan Demo',
+    scan: 'Scan',
     chartDemo: 'Chart Demo',
     daDropdownDemo: 'Dropdown Demo',
   },
