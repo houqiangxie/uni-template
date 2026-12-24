@@ -245,15 +245,13 @@ export default defineConfig(async ({ command, mode }) => {
       Components({
         dts: 'src/components.d.ts',
         dirs: [
-          './src/pages-shared-core/components',
-          './src/pages-shared-heavy/components',
-          './src/components',
+          './src/**/components',
         ],
         exclude: [/[\\/]lime-echart[\\/]/],
       }),
       UniKuRoot(),
       uni(),
-      uniSubpackagePlaceholder(['pages-shared-core', 'pages-shared-heavy', 'pages-test']),
+      uniSubpackagePlaceholder(),
     ].filter(Boolean),
     define: {
       __VUE_I18N_FULL_INSTALL__: true,

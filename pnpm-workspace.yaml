@@ -11,6 +11,9 @@ allowBuilds:
   simple-git-hooks: false
   vue-demi: true
 
+minimumReleaseAgeExclude:
+  - vite-plugin-uni-subpackage-placeholder@1.1.0
+
 overrides:
   caniuse-lite: 1.0.30001809
   '@intlify/core-base': 9.1.9
