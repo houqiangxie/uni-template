@@ -159,6 +159,8 @@
 </template>
 
 <script setup>
+import { download } from '@/utils/download'
+
 defineOptions({
   inheritAttrs: false,
 })
@@ -466,12 +468,12 @@ function getFileSuffix(item) {
 
 function handleBeforePreview({ file, resolve }) {
   const suffix = getFileSuffix(file)
-  const isMedia = /\.(jpg|jpeg|png|gif|webp|heif|heic|jfif|mp4|mov)$/i.test(`.${suffix}`)
+  const isMedia = /\.(jpg|jpeg|png|gif|webp|heif|heic|jfif|mp4|mov|avi|mkv)$/i.test(`.${suffix}`)
   if (isMedia) {
     resolve(true)
     return
   }
-  new Download(file.url, file.name, false)
+  download(file.url, file.name, false)
   resolve(false)
 }
 

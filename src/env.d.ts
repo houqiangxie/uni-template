@@ -58,6 +58,30 @@ declare const WeixinJSBridge: {
 
 declare const wx: {
   closeWindow?: () => void
-  getFileSystemManager?: () => any
+  getFileSystemManager?: () => {
+    writeFile: (options: any) => void
+    copyFile: (options: any) => void
+  } // writeFile 支持 ArrayBuffer / string
   env?: { USER_DATA_PATH: string }
+  base64ToArrayBuffer?: (base64: string) => ArrayBuffer
+}
+
+declare const plus: {
+  runtime: {
+    openURL: (url: string) => void
+    isApplicationExist?: (options: { pname?: string, action?: string }) => boolean
+  }
+  nativeUI?: {
+    actionSheet: (
+      options: { title?: string, cancel?: string, buttons?: Array<{ title: string }> },
+      callback: (res: { index: number }) => void,
+    ) => void
+  }
+  io: {
+    resolveLocalFileSystemURL: (
+      path: string,
+      success: (entry: any) => void,
+      fail?: (err: any) => void,
+    ) => void
+  }
 }

@@ -42,6 +42,7 @@ import {
   registerCompressLegacyCanvas,
   unregisterCompressLegacyCanvas,
 } from '@/pages-shared-core/utils/compress.js'
+import { download } from '@/utils/download'
 
 defineOptions({
   inheritAttrs: false,
@@ -225,15 +226,16 @@ const previewList = computed({
 })
 
 function beforePreview({ file, resolve }) {
-  const isVideo = file.fileName?.toLowerCase()?.match(/\.(mp4)$/)
-  const isImage = acceptTypes.value.length ? acceptTypes.value.includes(file.name?.slice(file.name.lastIndexOf('.') + 1)?.toLowerCase()) : file.name?.toLowerCase().match(/\.(jpg|jpeg|png|heif|heic|jfif)$/)
+  const isVideo = /\.(mp4|mov|avi|mkv)$/i.test(file.fileName || file.name || '')
+  const isImage = acceptTypes.value.length
+    ? acceptTypes.value.includes(file.name?.slice(file.name.lastIndexOf('.') + 1)?.toLowerCase())
+    : /\.(jpg|jpeg|png|gif|webp|heif|heic|jfif)$/i.test(file.name || '')
   if (isImage || isVideo) {
     resolve(true)
+    return
   }
-  else {
-    new Download(file.url, file.name, false)
-    resolve(false)
-  }
+  download(file.url, file.name, false)
+  resolve(false)
 }
 
 function beforeUpload({ files }) {

@@ -18,6 +18,8 @@ export interface RequestConfig {
   latest?: boolean
   discardStaleResponses?: boolean
   platformType?: string | number
+  /** 设为 arraybuffer 时返回原始二进制，跳过 JSON 业务码解析 */
+  responseType?: 'text' | 'arraybuffer'
   url?: string
   data?: any
   header?: Record<string, any>
@@ -30,6 +32,8 @@ export interface RequestResult<T = any> {
   message?: string
   aborted?: boolean
   errMsg?: string
+  headers?: Record<string, string>
+  statusCode?: number
 }
 
 const defaultConfig: RequestConfig = {
@@ -179,6 +183,14 @@ function showRequestMessage(message: string, type: 'danger' | 'warning' | 'succe
     return
   }
   uni.showToast({ title: message, icon: 'none' })
+}
+
+function normalizeResponseHeaders(header: Record<string, any> = {}) {
+  const result: Record<string, string> = {}
+  Object.keys(header).forEach((key) => {
+    result[key.toLowerCase()] = String(header[key])
+  })
+  return result
 }
 
 function tRequest(key: string, fallback: string) {
@@ -373,6 +385,37 @@ async function useRequest<T = any>(
       if (finished)
         return
       cleanup()
+
+      // 文件流 / 原始二进制：不走 JSON { code, data } 解析
+      if (configTemp.responseType === 'arraybuffer') {
+        const statusCode = res.statusCode || 0
+        const headers = normalizeResponseHeaders(res.header as Record<string, any>)
+        const buffer = res.data as T
+        if (statusCode === 401 && configTemp.checkAuth) {
+          if (configTemp.loading)
+            closeLoading()
+          redirectPage()
+          return reject({
+            data: null as T,
+            code: 401,
+            message: tRequest('sessionExpired', '登录状态已过期，请重新登录'),
+            headers,
+            statusCode,
+          })
+        }
+        if (statusCode !== 200 || buffer == null) {
+          if (configTemp.loading)
+            closeLoading()
+          const message = `文件下载失败(${statusCode || 'unknown'})`
+          if (configTemp.showMessage)
+            showRequestMessage(message)
+          return reject({ data: null as T, code: statusCode, message, headers, statusCode })
+        }
+        if (configTemp.loading)
+          closeLoading()
+        return resolve({ data: buffer, code: 0, headers, statusCode })
+      }
+
       const body = (res?.data || {}) as any
       const { data: resData, code, message } = body
       const normalizedCode = code == 200 ? 0 : code
@@ -431,6 +474,7 @@ async function useRequest<T = any>(
       data: configTemp.data,
       method: finalMethod as UniNamespace.RequestOptions['method'],
       timeout: configTemp.timeout,
+      responseType: configTemp.responseType === 'arraybuffer' ? 'arraybuffer' : undefined,
       header: {
         Authorization,
         platformType: configTemp.platformType || platformType,
